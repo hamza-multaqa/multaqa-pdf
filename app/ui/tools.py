@@ -25,37 +25,46 @@ class ToolTile(QFrame):
         self.setObjectName('ToolTile')
         self.setCursor(Qt.PointingHandCursor if ready else Qt.ArrowCursor)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-        self.setMinimumHeight(104)
+        self.setMinimumHeight(124)
         self.setStyleSheet(
             f"QFrame#ToolTile {{ background: {theme.PANEL_2}; border: 1px solid {theme.EDGE_SOFT};"
             f" border-radius: 14px; }}"
             f"QFrame#ToolTile:hover {{ background: #241D1F; border: 1px solid {color}; }}")
 
         box = QVBoxLayout(self)
-        box.setContentsMargins(8, 12, 8, 10)
-        box.setSpacing(6)
+        box.setContentsMargins(8, 16, 8, 12)
+        box.setSpacing(8)
 
         badge = QLabel()
-        badge.setFixedSize(40, 40)
+        badge.setFixedSize(48, 48)
         badge.setAlignment(Qt.AlignCenter)
         badge.setStyleSheet(
-            f'background: rgba({self._rgb(color)}, 0.14); border-radius: 12px;')
-        badge.setPixmap(icons.pixmap(icon_name, 22, color if ready else theme.DIM))
+            f'background: rgba({self._rgb(color)}, 0.16); border-radius: 14px;')
+        badge.setPixmap(icons.pixmap(icon_name, 26, color))
         box.addWidget(badge, 0, Qt.AlignHCenter)
 
         name = QLabel(title)
         name.setAlignment(Qt.AlignCenter)
         name.setWordWrap(True)
-        name.setStyleSheet(
-            f'font-size: 11.5px; font-weight: bold;'
-            f' color: {theme.TEXT if ready else theme.DIM};')
+        name.setStyleSheet(f'font-size: 12px; font-weight: bold; color: {theme.TEXT};')
         box.addWidget(name)
-
-        note = QLabel('' if ready else 'قريباً')
-        note.setAlignment(Qt.AlignCenter)
-        note.setStyleSheet(f'font-size: 10px; color: {theme.DIM};')
-        box.addWidget(note)
         box.addStretch(1)
+
+        # شارة صغيرة بالزاوية للأدوات اللي توصل بالنسخة الجاية
+        self.soon = QLabel('قريباً', self) if not ready else None
+        if self.soon is not None:
+            self.soon.setAlignment(Qt.AlignCenter)
+            self.soon.setStyleSheet(
+                f'background: rgba(243,193,94,0.14); color: {theme.GOLD};'
+                f'border: 1px solid rgba(243,193,94,0.30); border-radius: 8px;'
+                f'font-size: 9.5px; padding: 1px 6px;')
+            self.soon.adjustSize()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if self.soon is not None:
+            self.soon.adjustSize()
+            self.soon.move(self.width() - self.soon.width() - 8, 8)
 
     @staticmethod
     def _rgb(color):
