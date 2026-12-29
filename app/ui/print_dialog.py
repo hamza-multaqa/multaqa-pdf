@@ -38,7 +38,7 @@ class PrintDialog(QDialog):
         self.sales = sales
         self.current_page = current_page
         self.worker = None
-        self.cost = Cost(0, 0, 0, 1, 40, 0, True)
+        self.cost = Cost(0, 0, 0, 0, 1, 40, 0, True)
         self.setWindowTitle('طباعة')
         self.setObjectName('Root')
         self.setWindowFlag(Qt.WindowType.Dialog, True)
@@ -219,8 +219,9 @@ class PrintDialog(QDialog):
         box.addLayout(self.summary)
         self.summary_rows = {}
         for row, (key, title) in enumerate([
-                ('printer', 'الطابعة'), ('paper', 'الورق'), ('sides', 'الوجهان'),
-                ('pages', 'الصفحات'), ('sheets', 'الأوراق (سعر)'), ('paper_count', 'ورق فعلي'),
+                ('printer', 'الطابعة'), ('paper', 'الورق'), ('duplex_mode', 'الوجهان'),
+                ('pages', 'الصفحات'), ('sides', 'الأوجه'), ('sheets', 'الأوراق (سعر)'),
+                ('paper_count', 'ورق فعلي'),
                 ('time', 'الوقت المتوقع')]):
             name = label(title, 'Meta')
             value = label('—', 'Num')
@@ -382,11 +383,11 @@ class PrintDialog(QDialog):
         self.summary_rows['printer'].setText(printer)
         self.summary_rows['paper'].setText(f'{self.paper_box.currentText()} · '
                                            f'{"أفقي" if self.orientation.value() == "landscape" else "عمودي"}')
-        self.summary_rows['sides'].setText(dict(SIDES_OPTIONS).get(sides_key, '—'))
+        self.summary_rows['duplex_mode'].setText(dict(SIDES_OPTIONS).get(sides_key, '—'))
         self.summary_rows['pages'].setText(f'{len(pages)} من {self.document.page_count()}')
-        self.summary_rows['sheets'].setText(f'{cost.sides} ورقة')
-        self.summary_rows['paper_count'].setText(f'{cost.paper_sheets} ورقة'
-                                                 if duplex else f'{cost.sides} ورقة')
+        self.summary_rows['sides'].setText(f'{cost.sides} وجه')
+        self.summary_rows['sheets'].setText(f'{cost.charged} ورقة')
+        self.summary_rows['paper_count'].setText(f'{cost.paper_sheets} ورقة')
         seconds = max(4, int(len(sides) * self.copies.value() * 1.1))
         self.summary_rows['time'].setText(
             'أقل من دقيقة' if seconds < 60 else f'حوالي {max(1, round(seconds / 60))} دقيقة')
@@ -396,7 +397,8 @@ class PrintDialog(QDialog):
         if not pages:
             error = 'النطاق ما فيه صفحات — صحّح النطاق.'
         self.print_button.setEnabled(not error and getattr(self, '_has_printers', False))
-        self.note.setText(error or 'يتسجل الطلب كعملية بيع في سجل المبيعات')
+        rule = ('الورقة بوجهين = صفحتين · ' if duplex else 'الورقة بوجه واحد = صفحة · ')
+        self.note.setText(error or rule + 'يتسجل الطلب كعملية بيع في سجل المبيعات')
 
         if sides:
             QTimer.singleShot(0, lambda: self._draw_preview(sides[0]))
@@ -483,7 +485,7 @@ class PrintDialog(QDialog):
         record = {
             'title': self.document.title(),
             'pages': len(self._pages),
-            'sheets': self.cost.sides,
+            'sheets': self.cost.charged,
             'copies': self.cost.copies,
             'unit_price': self.cost.rate,
             'total': self.cost.total,

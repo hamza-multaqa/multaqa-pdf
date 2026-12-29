@@ -11,6 +11,7 @@ from PySide6.QtCore import QMarginsF, QRectF, QSizeF, QThread, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPageLayout, QPageSize, QPdfWriter, QTransform
 from PySide6.QtPrintSupport import QPrinter, QPrinterInfo
 
+from . import printing
 from .doc import ARABIC_DIGITS
 
 PAPER_CHOICES = ['A4', 'A5', 'A3', 'Letter', 'Legal', 'B5', 'A6']
@@ -131,32 +132,32 @@ def sheet_count(pages, pages_per_sheet=2, booklet=False):
 @dataclass
 class Cost:
     pages: int
-    sides: int            # الأوراق المسعّرة (كل وجه)
-    paper_sheets: int     # ورق فعلي بعد القلب
+    sides: int            # الأوجه المطبوعة بعد 2-up
+    charged: int          # الأوراق اللي ينحسب عليها السعر (حساب المكتبة)
+    paper_sheets: int     # ورق فعلي
     copies: int
     rate: int
     total: int
     duplex: bool
 
-    def explain(self):
-        parts = [f'{self.pages} صفحة']
-        if self.duplex:
-            parts.append(f'{self.paper_sheets} ورقة ورق')
-        return ' · '.join(parts)
-
 
 def estimate(pages, pages_per_sheet=2, copies=1, rate=40, duplex=True, booklet=False):
-    """يحسب الأوراق والسعر بنفس حساب تطبيق المكتبة.
+    """نفس حساب تطبيق المكتبة حرفياً: الوجهين ورقة تحمل صفحتين، والوجه الواحد صفحة.
 
-    sides = عدد الأوجه المسعّرة = ceil(الصفحات / صفحات بالوجه). القلب ما يغيّرها.
+    240 صفحة وجهين = 120 ورقة = 4,800 دينار على 40 — نفس الرقم اللي يطلع بالمكتبة.
+    صفحتين بالورقة (2-up) تغيّر شكل الورقة، ما تغيّر التسعيرة: التسعير على
+    الصفحات والوجهين مثل المكتبة.
     """
     pages = max(0, int(pages))
     copies = max(1, int(copies))
     rate = max(0, int(rate))
-    sides = sheet_count(pages, pages_per_sheet, booklet) if pages else 0
-    paper_sheets = math.ceil(sides / 2) if duplex else sides
-    return Cost(pages=pages, sides=sides, paper_sheets=paper_sheets, copies=copies,
-                rate=rate, total=sides * copies * rate, duplex=duplex)
+    both_sides = bool(duplex or booklet)
+    per = max(1, int(pages_per_sheet))
+    sides = math.ceil(pages / per) if pages else 0
+    charged = math.ceil(pages / 2) if both_sides else pages
+    paper_sheets = math.ceil(sides / 2) if both_sides else sides
+    return Cost(pages=pages, sides=sides, charged=charged, paper_sheets=paper_sheets,
+                copies=copies, rate=rate, total=charged * copies * rate, duplex=both_sides)
 
 
 # --------------------------------------------------------------- الرسم على الورق
@@ -262,12 +263,48 @@ def page_size_for(name):
 
 
 # ------------------------------------------------------------------ عامل الطباعة
-class PrintWorker(QThread):
-    """يطبع وجه واحد أو أكثر في الخلفية، ويگول كم صفحة خلصت."""
+class _SideImages:
+    """الصور تُحضّر عند الطلب: صفحة واحدة بالذاكرة بدل 96 صورة A4 مرة وحدة."""
 
-    progress = Signal(int, int)          # (خلص, المجموع)
+    def __init__(self, document, sides, area, auto_rotate):
+        self.document = document
+        self.sides = sides
+        self.area = area
+        self.auto_rotate = auto_rotate
+
+    def __len__(self):
+        return len(self.sides)
+
+    def __getitem__(self, index):
+        image = QImage(self.area.width(), self.area.height(), QImage.Format.Format_ARGB32)
+        image.fill(0xFFFFFFFF)
+        painter = QPainter(image)
+        try:
+            compose_side(painter, self.document, self.sides[index],
+                         QRectF(0, 0, self.area.width(), self.area.height()),
+                         self.auto_rotate)
+        finally:
+            painter.end()
+        return image
+
+
+class _Progress:
+    """يوصّل تقدّم send_pages إلى الواجهة، ويحمل علم الإلغاء اللي تقرأه."""
+
+    def __init__(self, worker):
+        self.worker = worker
+        self.stopped = False
+
+    def set_page(self, done, total):
+        self.worker.progress.emit(done, total)
+
+
+class PrintWorker(QThread):
+    """يطبع الأوجه في الخلفية بنفس مسار تطبيق المكتبة (printing.send_pages)."""
+
+    progress = Signal(int, int)
     failed = Signal(str)
-    finished_ok = Signal(bool)           # True إذا كمّلت، False إذا انلغت
+    finished_ok = Signal(bool)
 
     def __init__(self, document, sides, printer_name, paper, landscape, duplex, copies,
                  auto_rotate=True, parent=None):
@@ -281,63 +318,30 @@ class PrintWorker(QThread):
         self.copies = copies
         self.auto_rotate = auto_rotate
         self.cancelled = False
+        self._progress = None
 
     def cancel(self):
         self.cancelled = True
+        if self._progress is not None:
+            self._progress.stopped = True
 
     def run(self):
-        painter = None
         try:
-            printer = QPrinter(QPrinter.HighResolution)
-            if self.printer_name:
-                printer.setPrinterName(self.printer_name)
-            printer.setPageSize(page_size_for(self.paper))
-            printer.setPageOrientation(QPageLayout.Landscape if self.landscape
-                                       else QPageLayout.Portrait)
-            printer.setPageMargins(QMarginsF(6, 6, 6, 6), QPageLayout.Millimeter)
-            if self.duplex == 'duplex_long':
-                printer.setDuplex(QPrinter.DuplexLongSide)
-            elif self.duplex == 'duplex_short':
-                printer.setDuplex(QPrinter.DuplexShortSide)
-            else:
-                printer.setDuplex(QPrinter.DuplexNone)
-            printer.setCopyCount(max(1, int(self.copies)))
-            printer.setFullPage(False)
+            printer = printing.make_printer(self.document.path, self.printer_name, self.paper,
+                                            self.landscape, self.duplex, self.copies)
             if not printer.isValid():
                 self.failed.emit('الطابعة مو جاهزة — تأكد إنها موصولة ومختارة.')
                 return
-            painter = QPainter()
-            if not painter.begin(printer):
-                self.failed.emit('ما قدرنا نبدأ الطباعة على هذي الطابعة.')
-                return
-            resolution = printer.resolution()
-            rect = printer.pageLayout().paintRectPixels(resolution)
-            total = len(self.sides)
-            for position, side in enumerate(self.sides):
-                if self.cancelled:
-                    try:
-                        printer.abort()
-                    except Exception:
-                        pass
-                    self.finished_ok.emit(False)
-                    return
-                compose_side(painter, self.document, side, QRectF(rect), self.auto_rotate)
-                if position != total - 1:
-                    if not printer.newPage():
-                        self.failed.emit('الطابعة رفضت تكملة الصفحات.')
-                        return
-                self.progress.emit(position + 1, total)
-            painter.end()
-            painter = None
-            self.finished_ok.emit(True)
+            area = printer.pageLayout().paintRectPixels(printer.resolution())
+            pages = _SideImages(self.document, self.sides, area, self.auto_rotate)
+            progress = _Progress(self)
+            self._progress = progress
+            if self.cancelled:
+                progress.stopped = True
+            sent = printing.send_pages(printer, pages, progress)
+            self.finished_ok.emit(bool(sent))
         except Exception as error:
             self.failed.emit(f'خطأ بالطباعة: {error}')
-        finally:
-            if painter is not None:
-                try:
-                    painter.end()
-                except Exception:
-                    pass
 
 
 def export_sides_to_pdf(document, sides, target, paper='A4', landscape=True, auto_rotate=True):

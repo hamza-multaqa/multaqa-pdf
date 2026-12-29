@@ -64,32 +64,41 @@ class SheetsTest(unittest.TestCase):
 
 
 class CostTest(unittest.TestCase):
+    """نفس أرقام تطبيق المكتبة، حتى البرنامجين ما يختلفون على دينار."""
+
     def test_library_formula_240_pages(self):
-        # نفس مثال تطبيق المكتبة: 240 صفحة = 120 ورقة = 4,800 دينار على 40
-        cost = printjob.estimate(240, 2, 1, 40, duplex=True)
-        self.assertEqual(cost.sides, 120)
+        # 240 صفحة بوجهين = 120 ورقة = 4,800 دينار على 40 (نفس رقم المكتبة)
+        cost = printjob.estimate(240, 1, 1, 40, duplex=True)
+        self.assertEqual(cost.charged, 120)
         self.assertEqual(cost.total, 4800)
 
-    def test_duplex_does_not_change_price(self):
-        single = printjob.estimate(24, 2, 1, 40, duplex=False)
-        duplex = printjob.estimate(24, 2, 1, 40, duplex=True)
-        self.assertEqual(single.total, duplex.total)
-        self.assertEqual(single.sides, 12)
+    def test_five_pages_duplex_is_three_sheets(self):
+        # المثال اللي أكده: 5 صفحات وجهين = 3 أوراق = 120
+        cost = printjob.estimate(5, 1, 1, 40, duplex=True)
+        self.assertEqual(cost.charged, 3)
+        self.assertEqual(cost.total, 120)
 
-    def test_physical_paper_halves_on_duplex(self):
-        duplex = printjob.estimate(24, 2, 1, 40, duplex=True)
-        self.assertEqual(duplex.paper_sheets, 6)
-        single = printjob.estimate(24, 2, 1, 40, duplex=False)
-        self.assertEqual(single.paper_sheets, 12)
+    def test_single_sided_charges_every_page(self):
+        # المكتبة تحسب الوجه الواحد صفحة بصفحة
+        cost = printjob.estimate(24, 1, 1, 40, duplex=False)
+        self.assertEqual(cost.charged, 24)
+        self.assertEqual(cost.total, 960)
+
+    def test_two_up_does_not_change_the_charge(self):
+        one_up = printjob.estimate(24, 1, 1, 40, duplex=True)
+        two_up = printjob.estimate(24, 2, 1, 40, duplex=True)
+        self.assertEqual(one_up.total, two_up.total)
+        self.assertEqual(two_up.sides, 12)      # 12 وجه مطبوع
+        self.assertEqual(two_up.paper_sheets, 6)  # 6 ورق فعلي
 
     def test_copies_multiply(self):
-        cost = printjob.estimate(10, 2, 3, 40, duplex=True)
-        self.assertEqual(cost.sides, 5)
+        cost = printjob.estimate(10, 1, 3, 40, duplex=True)
+        self.assertEqual(cost.charged, 5)
         self.assertEqual(cost.total, 600)
 
     def test_odd_page_count_rounds_up(self):
-        cost = printjob.estimate(7, 2, 1, 40, duplex=True)
-        self.assertEqual(cost.sides, 4)
+        cost = printjob.estimate(7, 1, 1, 40, duplex=True)
+        self.assertEqual(cost.charged, 4)
 
 
 if __name__ == '__main__':
