@@ -13,7 +13,7 @@ from .. import icons, ops, printjob, theme, updater
 from ..doc import PageSpec, PdfDocument, PdfError
 from ..paths import APP_TITLE, APP_VERSION
 from .print_dialog import PrintDialog
-from .props import PropertiesPanel
+from .tools import ToolsPanel
 from .search import SearchWorker
 from .settings_dialog import SettingsDialog
 from .start_page import StartPage
@@ -128,8 +128,9 @@ class MainWindow(QWidget):
         # من اليمين: شريط الصفحات، بعدها الصفحة، وعلى اليسار لوحة الخصائص
         reader_row.addWidget(self.thumbs)
         reader_row.addWidget(self.viewer, 1)
-        self.props = PropertiesPanel()
-        reader_row.addWidget(self.props)
+        self.tools = ToolsPanel()
+        self.tools.tool.connect(self._tool_chosen)
+        reader_row.addWidget(self.tools)
         self.stack.addWidget(self.reader)
         root.addWidget(self.stack, 1)
 
@@ -291,6 +292,7 @@ class MainWindow(QWidget):
         self.thumbs.select(0)
         self.stack.setCurrentWidget(self.reader)
         self._set_controls_enabled(True)
+        self.tools.set_enabled_tools(True)
         self.pill.show()
         QTimer.singleShot(0, self._place_pill)
         self._update_header()
@@ -340,15 +342,44 @@ class MainWindow(QWidget):
                        self.search_box, self.thumbs_button, self.print_button):
             widget.setEnabled(enabled)
 
-    def _update_props(self):
-        if self.document is None:
-            self.props.clear()
+    def _tool_chosen(self, key):
+        if key == 'merge':
+            self.merge_files()
+        elif key == 'blank':
+            if self.document is None:
+                self.toast.show_message('افتح ملف أول')
+                return
+            self._insert_blank(self.viewer.current)
+            self.toast.show_message('انضافت صفحة فارغة بعد الصفحة الحالية')
+        elif key == 'organize':
+            if self.document is None:
+                self.toast.show_message('افتح ملف أول')
+                return
+            self._organize_menu()
+
+    def _organize_menu(self):
+        menu = QMenu(self)
+        rotate = menu.addAction('تدوير الصفحة الحالية 90°')
+        delete = menu.addAction('حذف الصفحة الحالية')
+        blank = menu.addAction('إدراج صفحة فارغة بعدها')
+        extract = menu.addAction('استخراج الصفحة الحالية')
+        menu.addSeparator()
+        undo = menu.addAction('تراجع عن آخر عملية')
+        undo.setEnabled(self.document.plan.can_undo())
+        chosen = menu.exec(self.mapToGlobal(self.tools.mapTo(self, self.tools.rect().topLeft())))
+        if chosen is None:
             return
-        width, height = self.document.size(self.viewer.current)
-        self.props.update_info(name=Path(self.document.path).name,
-                               pages=self.document.page_count(),
-                               width_pt=width, height_pt=height,
-                               current=self.viewer.current + 1, zoom=self.viewer.zoom)
+        page = self.viewer.current
+        if chosen is rotate:
+            self._rotate_page(page)
+        elif chosen is delete:
+            self._delete_page(page)
+        elif chosen is blank:
+            self._insert_blank(page)
+        elif chosen is extract:
+            self._extract_page(page)
+        elif chosen is undo:
+            self.undo()
 
     def _update_header(self):
         if self.document is None:
@@ -372,7 +403,6 @@ class MainWindow(QWidget):
         self.status_doc.setText(f'{self.document.page_count()} صفحة · A4 · {mm(width)}×{mm(height)} ملم')
         self.status_page.setText(f'صفحة {self.viewer.current + 1} من {self.document.page_count()}')
         self.page_chip.setText(f'{self.viewer.current + 1} / {self.document.page_count()}')
-        self._update_props()
 
     def _refresh_sales_status(self):
         today = self.sales.today()
@@ -390,7 +420,6 @@ class MainWindow(QWidget):
 
     def _zoom_changed(self, zoom):
         self.zoom_label.setText(f'{int(round(zoom * 100))}%')
-        self._update_props()
         self.status_zoom.setText(f'معاينة عالية الدقة · {int(round(zoom * 100))}%')
 
     def _thumb_picked(self, index):

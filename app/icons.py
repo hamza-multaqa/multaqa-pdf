@@ -134,7 +134,44 @@ def _back(p, r):
                     QPointF(r.x() + 9, r.bottom() - 5)])
 
 
+def _image(p, r):
+    p.drawRoundedRect(QRectF(r.x() + 2.5, r.y() + 3.5, r.width() - 5, r.height() - 7), 2, 2)
+    p.drawEllipse(QRectF(r.x() + 6, r.y() + 6.5, 3, 3))
+    p.drawPolyline([QPointF(r.x() + 4, r.bottom() - 5), QPointF(r.center().x() + 1, r.center().y() + 1),
+                    QPointF(r.right() - 4, r.bottom() - 5)])
+
+
+def _doc_add(p, r):
+    p.drawRoundedRect(QRectF(r.x() + 3, r.y() + 2, r.width() - 9, r.height() - 4), 2, 2)
+    p.drawLine(QPointF(r.right() - 7, r.bottom() - 4), QPointF(r.right() - 1, r.bottom() - 4))
+    p.drawLine(QPointF(r.right() - 4, r.bottom() - 7), QPointF(r.right() - 4, r.bottom() - 1))
+
+
+def _word(p, r):
+    p.drawRoundedRect(QRectF(r.x() + 2.5, r.y() + 2, r.width() - 5, r.height() - 4), 2, 2)
+    mid = r.center().y()
+    p.drawLine(QPointF(r.x() + 6, mid - 3), QPointF(r.x() + 8, mid + 4))
+    p.drawLine(QPointF(r.x() + 8, mid + 4), QPointF(r.center().x(), mid - 3))
+    p.drawLine(QPointF(r.center().x(), mid - 3), QPointF(r.center().x() + 2, mid + 4))
+    p.drawLine(QPointF(r.center().x() + 2, mid + 4), QPointF(r.right() - 6, mid - 3))
+
+
+def _shield(p, r):
+    path = QPainterPath()
+    path.moveTo(r.center().x(), r.y() + 2)
+    path.lineTo(r.right() - 3, r.y() + 5)
+    path.lineTo(r.right() - 3, r.center().y() + 3)
+    path.cubicTo(r.right() - 3, r.bottom() - 3, r.center().x(), r.bottom() - 1,
+                 r.center().x(), r.bottom() - 1)
+    path.cubicTo(r.center().x(), r.bottom() - 1, r.x() + 3, r.bottom() - 3,
+                 r.x() + 3, r.center().y() + 3)
+    path.lineTo(r.x() + 3, r.y() + 5)
+    path.closeSubpath()
+    p.drawPath(path)
+
+
 DRAWERS = {
+    'image': _image, 'doc_add': _doc_add, 'word': _word, 'shield': _shield,
     'doc': _doc, 'print': _print, 'search': _search, 'plus': _plus, 'minus': _minus,
     'thumbs': _thumbs, 'fit': _fit, 'open': _open, 'merge': _merge, 'gear': _gear,
     'next': lambda p, r: _chevron(p, r), 'prev': lambda p, r: _chevron(p, r, True),

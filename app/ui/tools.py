@@ -1,0 +1,120 @@
+# -*- coding: utf-8 -*-
+"""لوحة الأدوات على اليسار: شبكة أدوات بأيقونات ملوّنة، مثل لوحة أكروبات.
+
+الأداة اللي تشتغل بهذي النسخة تنضغط وتنفّذ؛ واللي بعده ما انبنى تطلع باهتة
+ومكتوب عليها «قريباً»، وما تنضغط.
+"""
+from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPixmap
+from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel, QSizePolicy,
+                               QVBoxLayout, QWidget)
+
+from .. import icons, theme
+from .widgets import Divider, label
+
+
+class ToolTile(QFrame):
+    """بلاطة أداة: أيقونة ملوّنة، الاسم تحتها، وشريط «قريباً» إذا مو جاهزة."""
+
+    clicked = Signal(str)
+
+    def __init__(self, key, title, icon_name, color, ready=True, parent=None):
+        super().__init__(parent)
+        self.key = key
+        self.ready = ready
+        self.setObjectName('ToolTile')
+        self.setCursor(Qt.PointingHandCursor if ready else Qt.ArrowCursor)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.setMinimumHeight(104)
+        self.setStyleSheet(
+            f"QFrame#ToolTile {{ background: {theme.PANEL_2}; border: 1px solid {theme.EDGE_SOFT};"
+            f" border-radius: 14px; }}"
+            f"QFrame#ToolTile:hover {{ background: #241D1F; border: 1px solid {color}; }}")
+
+        box = QVBoxLayout(self)
+        box.setContentsMargins(8, 12, 8, 10)
+        box.setSpacing(6)
+
+        badge = QLabel()
+        badge.setFixedSize(40, 40)
+        badge.setAlignment(Qt.AlignCenter)
+        badge.setStyleSheet(
+            f'background: rgba({self._rgb(color)}, 0.14); border-radius: 12px;')
+        badge.setPixmap(icons.pixmap(icon_name, 22, color if ready else theme.DIM))
+        box.addWidget(badge, 0, Qt.AlignHCenter)
+
+        name = QLabel(title)
+        name.setAlignment(Qt.AlignCenter)
+        name.setWordWrap(True)
+        name.setStyleSheet(
+            f'font-size: 11.5px; font-weight: bold;'
+            f' color: {theme.TEXT if ready else theme.DIM};')
+        box.addWidget(name)
+
+        note = QLabel('' if ready else 'قريباً')
+        note.setAlignment(Qt.AlignCenter)
+        note.setStyleSheet(f'font-size: 10px; color: {theme.DIM};')
+        box.addWidget(note)
+        box.addStretch(1)
+
+    @staticmethod
+    def _rgb(color):
+        parsed = QColor(color)
+        return f'{parsed.red()}, {parsed.green()}, {parsed.blue()}'
+
+    def mousePressEvent(self, event):
+        if self.ready and event.button() == Qt.LeftButton:
+            self.clicked.emit(self.key)
+        super().mousePressEvent(event)
+
+
+TOOLS = [
+    ('merge', 'دمج ملفات', 'merge', '#7C6CF0', True),
+    ('organize', 'تنظيم الصفحات', 'thumbs', '#4FBF7A', True),
+    ('blank', 'صفحة فارغة', 'blank', '#3FB6C8', True),
+    ('export_images', 'تصدير صور', 'image', '#E0A93C', False),
+    ('images_to_pdf', 'صور إلى PDF', 'doc_add', '#5B8DEF', False),
+    ('word_to_pdf', 'وورد إلى PDF', 'word', '#9B6BD8', False),
+    ('edit_text', 'تعديل النص', 'edit', '#E0629A', False),
+    ('protect', 'حماية / حجب', 'shield', '#D8574F', False),
+]
+
+
+class ToolsPanel(QWidget):
+    tool = Signal(str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName('Panel')
+        self.setFixedWidth(212)
+        box = QVBoxLayout(self)
+        box.setContentsMargins(10, 12, 10, 12)
+        box.setSpacing(8)
+        head = label('الأدوات', 'Section')
+        head.setContentsMargins(4, 0, 4, 0)
+        box.addWidget(head)
+        box.addWidget(Divider())
+
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(8)
+        grid.setVerticalSpacing(8)
+        self.tiles = {}
+        for index, (key, title, icon_name, color, ready) in enumerate(TOOLS):
+            tile = ToolTile(key, title, icon_name, color, ready)
+            tile.clicked.connect(self.tool.emit)
+            self.tiles[key] = tile
+            grid.addWidget(tile, index // 2, index % 2)
+        grid.setColumnStretch(0, 1)
+        grid.setColumnStretch(1, 1)
+        box.addLayout(grid)
+        box.addStretch(1)
+        self.hint = label('', 'Meta')
+        self.hint.setWordWrap(True)
+        box.addWidget(self.hint)
+
+    def set_enabled_tools(self, enabled):
+        """أدوات تحتاج ملف مفتوح تنطفي لما ما فيه ملف."""
+        for key in ('organize', 'blank'):
+            tile = self.tiles[key]
+            tile.ready = enabled
+            tile.setCursor(Qt.PointingHandCursor if enabled else Qt.ArrowCursor)
