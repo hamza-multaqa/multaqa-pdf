@@ -42,7 +42,7 @@ class PrintDialog(QDialog):
         self.setWindowTitle('طباعة')
         self.setObjectName('Root')
         self.setWindowFlag(Qt.WindowType.Dialog, True)
-        self.setMinimumSize(1000, 660)
+        self.setMinimumSize(1020, 760)
         self.setStyleSheet(theme.sheet() + f'QDialog {{ background: {theme.BG}; }}')
         self.setLayoutDirection(Qt.RightToLeft)
         self._build()
@@ -91,23 +91,26 @@ class PrintDialog(QDialog):
 
         box.addWidget(label('الطابعة', 'FieldLabel'))
         self.printer_list = QListWidget()
-        self.printer_list.setFixedHeight(122)
+        self.printer_list.setFixedHeight(140)
         self.printer_list.setIconSize(QSize(15, 15))
         self.printer_list.setStyleSheet(
             f'QListWidget {{ background: {theme.PANEL_2}; border: 1px solid {theme.EDGE_SOFT};'
             f' border-radius: 12px; padding: 4px; }}'
-            f'QListWidget::item {{ padding: 8px 10px; border-radius: 9px; color: {theme.TEXT}; }}'
+            f'QListWidget::item {{ padding: 6px 10px; border-radius: 9px; color: {theme.TEXT}; }}'
             f'QListWidget::item:hover {{ background: #241D1F; }}'
             f'QListWidget::item:selected {{ background: rgba(128,20,53,0.35);'
             f' border: 1px solid {theme.ACCENT_HOT}; }}')
         box.addWidget(self.printer_list)
         self.printer_note = label('', 'Meta')
         box.addWidget(self.printer_note)
+        box.addSpacing(6)
 
         box.addWidget(Divider())
+        box.addSpacing(2)
         paper_grid = QGridLayout()
         paper_grid.setHorizontalSpacing(10)
-        paper_grid.setVerticalSpacing(5)
+        paper_grid.setVerticalSpacing(7)
+        paper_grid.setContentsMargins(0, 4, 0, 0)
         paper_grid.addWidget(label('مقاس الورق', 'FieldLabel'), 0, 0)
         paper_grid.addWidget(label('الاتجاه', 'FieldLabel'), 0, 1)
         self.paper_box = QComboBox()

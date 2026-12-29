@@ -74,7 +74,7 @@ def main():
     window.grab().save(str(out / '03-search.png'))
 
     dialog = PrintDialog(window.document, settings, sales, current_page=3, parent=window)
-    dialog.resize(1000, 660)
+    dialog.resize(1020, 760)
     dialog.show()
     pump(app, 2.0)
     dialog.grab().save(str(out / '04-print.png'))
