@@ -6,8 +6,8 @@
 """
 from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPixmap
-from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel, QSizePolicy,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton,
+                               QSizePolicy, QVBoxLayout, QWidget)
 
 from .. import icons, theme
 from .widgets import Divider, label
@@ -91,6 +91,7 @@ TOOLS = [
 
 class ToolsPanel(QWidget):
     tool = Signal(str)
+    print_requested = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -116,6 +117,19 @@ class ToolsPanel(QWidget):
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 1)
         box.addLayout(grid)
+        box.addSpacing(6)
+
+        # الطباعة أهم زر بالبرنامج: تحت الشبكة، عريض وواضح
+        self.print_button = QPushButton('طباعة')
+        self.print_button.setObjectName('Primary')
+        self.print_button.setIcon(icons.icon('print', 22, '#FFF3E6'))
+        self.print_button.setIconSize(QSize(22, 22))
+        self.print_button.setMinimumHeight(54)
+        self.print_button.setCursor(Qt.PointingHandCursor)
+        self.print_button.setStyleSheet(
+            'QPushButton { font-size: 16px; font-weight: bold; border-radius: 14px; padding: 12px; }')
+        self.print_button.clicked.connect(self.print_requested)
+        box.addWidget(self.print_button)
         box.addStretch(1)
         self.hint = label('', 'Meta')
         self.hint.setWordWrap(True)

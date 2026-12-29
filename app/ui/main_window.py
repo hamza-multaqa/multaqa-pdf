@@ -130,6 +130,7 @@ class MainWindow(QWidget):
         reader_row.addWidget(self.viewer, 1)
         self.tools = ToolsPanel()
         self.tools.tool.connect(self._tool_chosen)
+        self.tools.print_requested.connect(self.open_print)
         reader_row.addWidget(self.tools)
         self.stack.addWidget(self.reader)
         root.addWidget(self.stack, 1)
@@ -166,12 +167,6 @@ class MainWindow(QWidget):
         row = QHBoxLayout(bar)
         row.setContentsMargins(12, 8, 12, 8)
         row.setSpacing(8)
-
-        self.print_button = TextIconButton('print', 'طباعة', primary=True, icon_size=19)
-        self.print_button.setMinimumWidth(132)
-        self.print_button.setMinimumHeight(46)
-        self.print_button.clicked.connect(self.open_print)
-        row.addWidget(self.print_button)
 
         self.thumbs_button = IconButton('thumbs', 'شريط الصفحات', 36, 18)
         self.thumbs_button.setCheckable(True)
@@ -339,7 +334,7 @@ class MainWindow(QWidget):
     # --------------------------------------------------------------- الواجهة
     def _set_controls_enabled(self, enabled):
         for widget in (self.zoom_in, self.zoom_out, self.zoom_label, self.fit_button,
-                       self.search_box, self.thumbs_button, self.print_button):
+                       self.search_box, self.thumbs_button, self.tools.print_button):
             widget.setEnabled(enabled)
 
     def _tool_chosen(self, key):
@@ -391,7 +386,7 @@ class MainWindow(QWidget):
         self.doc_title.setText(name)
         changed = self.document.plan.changed()
         self.state_chip.setText('تغييرات ما انحفظت' if changed else 'محفوظ')
-        self.print_button.setEnabled(True)
+        self.tools.print_button.setEnabled(True)
 
     def _refresh_status(self):
         if self.document is None:
