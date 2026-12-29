@@ -1,0 +1,693 @@
+# -*- coding: utf-8 -*-
+"""النافذة الرئيسية: الشريط، مساحة العرض، شريط الصفحات، والبحث."""
+from pathlib import Path
+
+from PySide6.QtCore import QPoint, QRect, QSize, Qt, QThread, QTimer, Signal
+from PySide6.QtGui import QAction, QFont, QKeySequence, QShortcut
+from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QFileDialog, QFrame,
+                               QHBoxLayout, QLabel, QLineEdit, QListWidget, QMenu,
+                               QMessageBox, QProgressDialog, QPushButton, QStackedWidget,
+                               QVBoxLayout, QWidget)
+
+from .. import icons, ops, printjob, theme, updater
+from ..doc import PageSpec, PdfDocument, PdfError
+from ..paths import APP_TITLE, APP_VERSION
+from .print_dialog import PrintDialog
+from .search import SearchWorker
+from .settings_dialog import SettingsDialog
+from .start_page import StartPage
+from .thumbs import ThumbPanel
+from .viewer import PageView
+from .widgets import Chip, Header, IconButton, TextIconButton, Toast, label
+
+
+class UpdateCheck(QThread):
+    """يفحص التحديث وينزّله بصمت. ما يقاطع شغل ولا يفتح نافذة."""
+
+    done = Signal(str)      # نص الحالة، أو '' إذا ما فيه جديد
+
+    def __init__(self, current, url='', parent=None):
+        super().__init__(parent)
+        self.current = current
+        self.url = url
+
+    def run(self):
+        try:
+            release = updater.fetch(self.url or None)
+            if not updater.is_newer(release['version'], self.current):
+                self.done.emit('')
+                return
+            updater.stage(release)
+            updater.prune(keep=2)
+            self.done.emit(f"النسخة {release['version']} جاهزة وتشتغل عند إغلاق البرنامج")
+        except Exception:
+            self.done.emit('')
+
+
+class NavPill(QFrame):
+    """كبسولة التنقل العائمة: ‹ 12 / 96 ›."""
+
+    step = Signal(int)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName('Inset')
+        self.setStyleSheet(
+            f'QFrame#Inset {{ background: rgba(23,19,20,235); border: 1px solid {theme.EDGE};'
+            f' border-radius: 16px; }}')
+        row = QHBoxLayout(self)
+        row.setContentsMargins(6, 4, 6, 4)
+        row.setSpacing(4)
+        back = IconButton('next', 'الصفحة اللي بعدها', 30, 16)
+        back.clicked.connect(lambda: self.step.emit(1))
+        forward = IconButton('prev', 'الصفحة اللي قبلها', 30, 16)
+        forward.clicked.connect(lambda: self.step.emit(-1))
+        self.text = QLabel('1 / 1')
+        self.text.setObjectName('Num')
+        self.text.setAlignment(Qt.AlignCenter)
+        self.text.setMinimumWidth(72)
+        row.addWidget(back)
+        row.addWidget(self.text)
+        row.addWidget(forward)
+
+
+class MainWindow(QWidget):
+    def __init__(self, settings, sales):
+        super().__init__()
+        self.settings = settings
+        self.sales = sales
+        self.document = None
+        self.render = None
+        self.search_worker = None
+        self.hits = []
+        self.hit_index = -1
+        self.update_note = ''
+        self.setWindowTitle(APP_TITLE)
+        self.setWindowFlags(Qt.Window | Qt.FramelessWindowHint)
+        self.setObjectName('Root')
+        self.setAcceptDrops(True)
+        self.setMinimumSize(1080, 700)
+        self.setLayoutDirection(Qt.RightToLeft)
+        self._build()
+        self._shortcuts()
+        self._start_update_check()
+
+    # ------------------------------------------------------------------ بناء
+    def _build(self):
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
+
+        self.header = Header(self)
+        root.addWidget(self.header)
+        self._build_header()
+
+        root.addWidget(self._build_toolbar())
+
+        self.stack = QStackedWidget()
+        self.start_page = StartPage(self.settings)
+        self.start_page.open_requested.connect(self.open_file)
+        self.start_page.merge_requested.connect(self.merge_files)
+        self.start_page.print_requested.connect(self._print_from_start)
+        self.start_page.settings_requested.connect(self.open_settings)
+        self.stack.addWidget(self.start_page)
+
+        self.reader = QWidget()
+        reader_row = QHBoxLayout(self.reader)
+        reader_row.setContentsMargins(10, 10, 10, 10)
+        reader_row.setSpacing(10)
+        self.viewer = PageView()
+        self.viewer.request_page.connect(self._request_page)
+        self.viewer.page_changed.connect(self._page_changed)
+        self.viewer.zoom_changed.connect(self._zoom_changed)
+        self.viewer.resized.connect(self._place_pill)
+        reader_row.addWidget(self.viewer, 1)
+        self.thumbs = ThumbPanel()
+        self.thumbs.page_picked.connect(self._thumb_picked)
+        self.thumbs.menu_requested.connect(self._thumb_menu)
+        reader_row.addWidget(self.thumbs)
+        self.stack.addWidget(self.reader)
+        root.addWidget(self.stack, 1)
+
+        self.pill = NavPill(self.viewer)
+        self.pill.step.connect(self._step_page)
+        self.pill.hide()
+
+        self.toast = Toast(self)
+        root.addWidget(self._build_status())
+        self.stack.setCurrentWidget(self.start_page)
+        self._set_controls_enabled(False)
+
+    def _build_header(self):
+        mark = QLabel()
+        mark.setPixmap(icons.pixmap('doc', 18, theme.GOLD))
+        mark.setFixedSize(30, 30)
+        mark.setAlignment(Qt.AlignCenter)
+        mark.setStyleSheet(f'background: {theme.ACCENT}; border-radius: 10px;')
+        self.header.left.addWidget(mark)
+        name = label('Multaqa PDF', 'AppName')
+        self.header.left.addWidget(name)
+
+        self.doc_title = label('', 'DocName')
+        self.doc_title.setAlignment(Qt.AlignCenter)
+        self.state_chip = Chip('بلا ملف')
+        self.header.center.addWidget(self.doc_title)
+        self.header.center.addWidget(self.state_chip)
+
+    def _build_toolbar(self):
+        bar = QWidget()
+        bar.setObjectName('Header')
+        bar.setFixedHeight(56)
+        row = QHBoxLayout(bar)
+        row.setContentsMargins(12, 8, 12, 8)
+        row.setSpacing(8)
+
+        self.print_button = TextIconButton('print', 'طباعة', primary=True)
+        self.print_button.setMinimumWidth(110)
+        self.print_button.clicked.connect(self.open_print)
+        row.addWidget(self.print_button)
+
+        self.thumbs_button = IconButton('thumbs', 'شريط الصفحات', 36, 18)
+        self.thumbs_button.setCheckable(True)
+        self.thumbs_button.setChecked(True)
+        self.thumbs_button.clicked.connect(self._toggle_thumbs)
+        row.addWidget(self.thumbs_button)
+
+        self.zoom_out = IconButton('minus', 'تصغير', 34, 16)
+        self.zoom_out.clicked.connect(lambda: self.viewer.set_zoom(self.viewer.zoom / 1.2))
+        row.addWidget(self.zoom_out)
+        self.zoom_label = QPushButton('100%')
+        self.zoom_label.setObjectName('Ghost')
+        self.zoom_label.setFixedWidth(64)
+        self.zoom_label.setToolTip('اضغط للرجوع إلى 100%')
+        self.zoom_label.clicked.connect(lambda: self.viewer.actual_size())
+        row.addWidget(self.zoom_label)
+        self.zoom_in = IconButton('plus', 'تكبير', 34, 16)
+        self.zoom_in.clicked.connect(lambda: self.viewer.set_zoom(self.viewer.zoom * 1.2))
+        row.addWidget(self.zoom_in)
+
+        self.fit_button = QPushButton('ملء العرض')
+        self.fit_button.setObjectName('Ghost')
+        self.fit_button.clicked.connect(lambda: self.viewer.fit_width())
+        row.addWidget(self.fit_button)
+
+        self.page_chip = Chip('—')
+        row.addWidget(self.page_chip)
+        row.addStretch(1)
+
+        self.search_box = QLineEdit()
+        self.search_box.setObjectName('Search')
+        self.search_box.setPlaceholderText('ابحث في المستند…')
+        self.search_box.setClearButtonEnabled(True)
+        self.search_box.setFixedWidth(230)
+        self.search_box.returnPressed.connect(self._search_next)
+        self.search_box.textChanged.connect(self._search_text_changed)
+        search_frame = QFrame()
+        search_frame.setObjectName('Inset')
+        search_row = QHBoxLayout(search_frame)
+        search_row.setContentsMargins(8, 2, 6, 2)
+        search_row.setSpacing(4)
+        glass = QLabel()
+        glass.setPixmap(icons.pixmap('search', 15, theme.MUTED))
+        search_row.addWidget(glass)
+        search_row.addWidget(self.search_box)
+        self.search_count = QLabel('')
+        self.search_count.setObjectName('Meta')
+        search_row.addWidget(self.search_count)
+        row.addWidget(search_frame)
+
+        self.open_button = TextIconButton('open', 'فتح ملف')
+        self.open_button.clicked.connect(lambda: self.open_file(''))
+        row.addWidget(self.open_button)
+        return bar
+
+    def _build_status(self):
+        bar = QWidget()
+        bar.setObjectName('Header')
+        bar.setFixedHeight(30)
+        row = QHBoxLayout(bar)
+        row.setContentsMargins(14, 0, 14, 0)
+        row.setSpacing(16)
+        self.status_doc = label('جاهز — افتح ملف PDF', 'Meta')
+        row.addWidget(self.status_doc)
+        row.addStretch(1)
+        self.status_page = label('', 'Meta')
+        row.addWidget(self.status_page)
+        row.addStretch(1)
+        self.status_sales = label('', 'Meta')
+        row.addWidget(self.status_sales)
+        self.status_zoom = label('معاينة عالية الدقة', 'Meta')
+        row.addWidget(self.status_zoom)
+        self._refresh_sales_status()
+        return bar
+
+    def _shortcuts(self):
+        for keys, slot in (
+                ('Ctrl+O', lambda: self.open_file('')),
+                ('Ctrl+P', self.open_print),
+                ('Ctrl+F', self._focus_search),
+                ('F3', self._search_next),
+                ('Ctrl+0', lambda: self.viewer.fit_page()),
+                ('Ctrl+1', lambda: self.viewer.actual_size()),
+                ('Ctrl+2', lambda: self.viewer.fit_width()),
+                ('Ctrl+Z', self.undo),
+                ('Ctrl+S', self.save_copy),
+                ('Escape', self._escape),
+                ('Ctrl+Plus', lambda: self.viewer.set_zoom(self.viewer.zoom * 1.2)),
+                ('Ctrl+Minus', lambda: self.viewer.set_zoom(self.viewer.zoom / 1.2))):
+            shortcut = QShortcut(QKeySequence(keys), self)
+            shortcut.activated.connect(slot)
+
+    # ------------------------------------------------------------------ الملف
+    def open_file(self, path=''):
+        if not path:
+            folder = self.settings.get('last_dir') or str(Path.home())
+            path, _ = QFileDialog.getOpenFileName(self, 'افتح ملف PDF', folder, 'PDF (*.pdf)')
+            if not path:
+                return
+        self.load_document(path)
+
+    def load_document(self, path, remember=True):
+        try:
+            document = PdfDocument(path)
+        except PdfError as error:
+            QMessageBox.warning(self, 'ما انفتح الملف', str(error))
+            return
+        if self.document is not None:
+            self._stop_render()
+            self.document.close()
+        self.document = document
+        self.hits = []
+        self.hit_index = -1
+        self.search_count.setText('')
+        self.viewer.set_document(document)
+        self.thumbs.set_document(document.page_count())
+        self.thumbs.request_thumbs = self._request_thumbs
+        self.thumbs.select(0)
+        self.stack.setCurrentWidget(self.reader)
+        self._set_controls_enabled(True)
+        self.pill.show()
+        QTimer.singleShot(0, self._place_pill)
+        self._update_header()
+        self._refresh_status()
+        self._start_render(path)
+        if remember:
+            self.settings.remember(path)
+            self.start_page.refresh()
+        self.viewer.setFocus()
+
+    def _start_render(self, path):
+        self._stop_render()
+        self.render = self.render_for(path)
+        self.render.page_ready.connect(self.viewer.accept_page)
+        self.render.thumb_ready.connect(self.thumbs.accept_thumb)
+        self.render.set_plan(self.document.plan.specs)
+        self.render.start()
+        QTimer.singleShot(60, self._request_thumbs)
+
+    def render_for(self, path):
+        from ..render import RenderService
+        return RenderService(path)
+
+    def _stop_render(self):
+        if self.render is not None:
+            try:
+                self.render.page_ready.disconnect()
+                self.render.thumb_ready.disconnect()
+            except (RuntimeError, TypeError):
+                pass
+            self.render.stop()
+            self.render = None
+
+    def _request_page(self, key, index, scale):
+        if self.render is not None:
+            self.render.request_page(key, index, scale)
+
+    def _request_thumbs(self, indices=None, width=None):
+        if self.render is None or self.document is None:
+            return
+        wanted = indices or list(range(min(self.document.page_count(), 12)))
+        self.render.request_thumbs(wanted, width or 132)
+
+    # --------------------------------------------------------------- الواجهة
+    def _set_controls_enabled(self, enabled):
+        for widget in (self.zoom_in, self.zoom_out, self.zoom_label, self.fit_button,
+                       self.search_box, self.thumbs_button, self.print_button):
+            widget.setEnabled(enabled)
+
+    def _update_header(self):
+        if self.document is None:
+            self.doc_title.setText('')
+            self.state_chip.setText('بلا ملف')
+            self.pill.hide()
+            return
+        name = Path(self.document.path).name
+        self.doc_title.setText(name)
+        changed = self.document.plan.changed()
+        self.state_chip.setText('تغييرات ما انحفظت' if changed else 'محفوظ')
+        self.print_button.setEnabled(True)
+
+    def _refresh_status(self):
+        if self.document is None:
+            self.status_doc.setText('جاهز — افتح ملف PDF')
+            self.status_page.setText('')
+            return
+        width, height = self.document.size(self.viewer.current)
+        mm = lambda pt: round(pt * 25.4 / 72)
+        self.status_doc.setText(f'{self.document.page_count()} صفحة · A4 · {mm(width)}×{mm(height)} ملم')
+        self.status_page.setText(f'صفحة {self.viewer.current + 1} من {self.document.page_count()}')
+        self.page_chip.setText(f'{self.viewer.current + 1} / {self.document.page_count()}')
+
+    def _refresh_sales_status(self):
+        today = self.sales.today()
+        if today['orders']:
+            self.status_sales.setText(
+                f"اليوم: {today['orders']} طلب · {theme.money(today['total'])} د.ع")
+        else:
+            self.status_sales.setText('اليوم: بلا طلبات')
+
+    def _page_changed(self, index):
+        self.thumbs.select(index)
+        self.thumbs.set_counter(index)
+        self.pill.text.setText(f'{index + 1} / {self.document.page_count()}' if self.document else '—')
+        self._refresh_status()
+
+    def _zoom_changed(self, zoom):
+        self.zoom_label.setText(f'{int(round(zoom * 100))}%')
+        self.status_zoom.setText(f'معاينة عالية الدقة · {int(round(zoom * 100))}%')
+
+    def _thumb_picked(self, index):
+        self.viewer.goto_page(index)
+
+    def _step_page(self, delta):
+        self.viewer.step_page(delta)
+
+    def _toggle_thumbs(self, checked):
+        self.thumbs.setVisible(checked)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._place_pill()
+        if self.toast.isVisible():
+            self.toast.show_message(self.toast.text(), 1200)
+
+    def _place_pill(self):
+        if self.document is None:
+            return
+        width = self.viewer.width()
+        height = self.viewer.height()
+        self.pill.adjustSize()
+        self.pill.move(max(0, (width - self.pill.width()) // 2),
+                       max(0, height - self.pill.height() - 18))
+
+    # ------------------------------------------------------------------ الطباعة
+    def open_print(self):
+        if self.document is None:
+            self.open_file('')
+            if self.document is None:
+                return
+        dialog = PrintDialog(self.document, self.settings, self.sales,
+                             current_page=self.viewer.current, parent=self)
+        dialog.printed.connect(self._printed)
+        dialog.exec()
+        self._refresh_sales_status()
+
+    def _print_from_start(self):
+        self.open_file('')
+        if self.document is not None:
+            self.open_print()
+
+    def _printed(self, record):
+        self.toast.show_message(
+            f"تمت الطباعة — {record['sheets']} ورقة · {theme.money(record['total'])} د.ع، "
+            f"وانسجلت بالمبيعات")
+        self._refresh_sales_status()
+
+    # ------------------------------------------------------------------- البحث
+    def _focus_search(self):
+        self.search_box.setFocus()
+        self.search_box.selectAll()
+
+    def _search_text_changed(self, text):
+        if not text.strip():
+            self._clear_search()
+            return
+        if len(text.strip()) >= 2:
+            self._start_search(text)
+
+    def _start_search(self, text):
+        if self.document is None:
+            return
+        self._cancel_search()
+        self.search_count.setText('…')
+        worker = SearchWorker(self.document.path, self.document.plan.specs, text)
+        self.search_worker = worker
+        worker.found.connect(self._search_found)
+        worker.failed.connect(lambda message: self.search_count.setText(''))
+        worker.start()
+
+    def _cancel_search(self):
+        if self.search_worker is not None:
+            self.search_worker.cancel()
+            self.search_worker = None
+
+    def _search_found(self, results):
+        self.hits = [(page, hits) for page, hits in results]
+        if not self.hits:
+            self.search_count.setText('ما لكينا')
+            self.viewer.set_highlights({})
+            return
+        self.hit_index = 0
+        self._apply_hits()
+        self.search_count.setText(f'1 من {self._total_hits()}')
+        self._goto_hit(0)
+
+    def _total_hits(self):
+        return sum(len(hits) for _, hits in self.hits)
+
+    def _apply_hits(self):
+        self.viewer.set_highlights({page: hits for page, hits in self.hits})
+        if 0 <= self.hit_index < len(self.hits):
+            page = self.hits[self.hit_index][0]
+            self.viewer.set_active_hit(page, 0)
+
+    def _goto_hit(self, index):
+        if not self.hits:
+            return
+        index %= len(self.hits)
+        self.hit_index = index
+        page, hits = self.hits[index]
+        self.viewer.goto_page(page)
+        self.viewer.set_active_hit(page, 0)
+        self.search_count.setText(f'{index + 1} من {self._total_hits()}')
+
+    def _search_next(self):
+        if not self.hits:
+            text = self.search_box.text().strip()
+            if text:
+                self._start_search(text)
+            return
+        self._goto_hit(self.hit_index + 1)
+
+    def _clear_search(self):
+        self._cancel_search()
+        self.hits = []
+        self.hit_index = -1
+        self.search_count.setText('')
+        self.viewer.set_highlights({})
+
+    def _escape(self):
+        if self.search_box.text():
+            self.search_box.clear()
+            self._clear_search()
+        elif self.search_box.hasFocus():
+            self.viewer.setFocus()
+
+    # -------------------------------------------------------- عمليات الصفحات
+    def _thumb_menu(self, index):
+        if self.document is None:
+            return
+        menu = QMenu(self)
+        rotate = menu.addAction('تدوير 90°')
+        delete = menu.addAction('حذف الصفحة')
+        insert = menu.addAction('إدراج صفحة فارغة بعدها')
+        extract = menu.addAction('استخراج الصفحة في ملف جديد')
+        menu.addSeparator()
+        print_page = menu.addAction('طباعة هذي الصفحة')
+        chosen = menu.exec(self.thumbs.list.mapToGlobal(self.thumbs.list.pos()))
+        if chosen is None:
+            return
+        if chosen is rotate:
+            self._rotate_page(index)
+        elif chosen is delete:
+            self._delete_page(index)
+        elif chosen is insert:
+            self._insert_blank(index)
+        elif chosen is extract:
+            self._extract_page(index)
+        elif chosen is print_page:
+            self.viewer.goto_page(index)
+            self.open_print()
+
+    def _after_plan_change(self):
+        self.render.set_plan(self.document.plan.specs)
+        self.thumbs.set_document(self.document.page_count())
+        self.thumbs.request_thumbs = self._request_thumbs
+        self.viewer.set_highlights({})
+        self.hits = []
+        self._update_header()
+        self._refresh_status()
+        self.viewer.goto_page(min(self.viewer.current, self.document.page_count() - 1))
+        QTimer.singleShot(60, self._request_thumbs)
+
+    def _rotate_page(self, index):
+        self.document.plan.snapshot('تدوير صفحة')
+        self.document.plan.specs[index].rotation = (self.document.plan.specs[index].rotation + 90) % 360
+        self._after_plan_change()
+
+    def _delete_page(self, index):
+        if self.document.page_count() <= 1:
+            self.toast.show_message('ما ينحذف آخر صفحة بالملف')
+            return
+        self.document.plan.snapshot('حذف صفحة')
+        del self.document.plan.specs[index]
+        self._after_plan_change()
+
+    def _insert_blank(self, index):
+        width, height = self.document.size(index)
+        self.document.plan.snapshot('إدراج صفحة فارغة')
+        self.document.plan.specs.insert(index + 1, PageSpec(None, 0, (width, height)))
+        self._after_plan_change()
+
+    def _extract_page(self, index):
+        target, _ = QFileDialog.getSaveFileName(
+            self, 'استخراج الصفحة', str(Path.home() / 'صفحة.pdf'), 'PDF (*.pdf)')
+        if not target:
+            return
+        try:
+            ops.extract_pages(self.document, [index], target)
+        except Exception as error:
+            QMessageBox.warning(self, 'ما انحفظ', str(error))
+            return
+        self.toast.show_message('انحفظت الصفحة بملف جديد')
+
+    def undo(self):
+        if self.document is None or not self.document.plan.undo():
+            return
+        self._after_plan_change()
+        self.toast.show_message('رجّعنا آخر عملية')
+
+    def save_copy(self):
+        if self.document is None:
+            return
+        folder = Path(self.document.path).parent
+        suggested = str(folder / (Path(self.document.path).stem + ' — نسخة.pdf'))
+        target, _ = QFileDialog.getSaveFileName(self, 'احفظ نسخة جديدة', suggested, 'PDF (*.pdf)')
+        if not target:
+            return
+        try:
+            ops.save_plan(self.document, target)
+        except Exception as error:
+            QMessageBox.warning(self, 'ما انحفظ', str(error))
+            return
+        self.settings.remember(target)
+        self.start_page.refresh()
+        self.toast.show_message('انحفظت نسخة جديدة — الملف الأصلي ما انلمس')
+
+    def merge_files(self):
+        folder = self.settings.get('last_dir') or str(Path.home())
+        paths, _ = QFileDialog.getOpenFileNames(self, 'اختر ملفات الدمج', folder, 'PDF (*.pdf)')
+        if not paths:
+            return
+        target, _ = QFileDialog.getSaveFileName(
+            self, 'احفظ الملف المدمج', str(Path(paths[0]).with_name('ملف مدمج.pdf')), 'PDF (*.pdf)')
+        if not target:
+            return
+        progress = QProgressDialog('جاري الدمج…', 'إلغاء', 0, len(paths), self)
+        progress.setWindowTitle('دمج ملفات')
+        progress.setMinimumDuration(0)
+        progress.setStyleSheet(theme.sheet())
+        progress.setLayoutDirection(Qt.RightToLeft)
+        try:
+            ops.merge_files(paths, target,
+                            progress=lambda done, total: (progress.setValue(done),
+                                                          QApplication.processEvents()))
+        except Exception as error:
+            progress.close()
+            QMessageBox.warning(self, 'ما انمزج', str(error))
+            return
+        progress.close()
+        self.load_document(target)
+        self.toast.show_message(f'اندمج {len(paths)} ملفات بملف واحد')
+
+    # ---------------------------------------------------------------- الإعدادات
+    def open_settings(self):
+        dialog = SettingsDialog(self.settings, self)
+        if dialog.exec() == QDialog.Accepted:
+            self.toast.show_message('انحفظت الإعدادات')
+
+    def edit_mode(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle('وضع التعديل')
+        dialog.setMinimumWidth(420)
+        dialog.setStyleSheet(theme.sheet() + f'QDialog {{ background: {theme.PANEL}; }}')
+        dialog.setLayoutDirection(Qt.RightToLeft)
+        box = QVBoxLayout(dialog)
+        box.setContentsMargins(20, 18, 20, 18)
+        box.setSpacing(10)
+        box.addWidget(label('وضع التعديل — النسخة الجاية', 'H1'))
+        box.addWidget(label(
+            'تعديل النص داخل الملف يحتاج خطوة إضافية حتى يطلع العربي مضبوط: '
+            'سحب الخط الأصلي، وتشكيل الحروف، وإعادة الرسم بمكانه. '
+            'هذا شغل النسخة الجاية، ومو موجود بهذي النسخة.', 'Body', wrap=True))
+        box.addWidget(label('الجاهز هسه: العرض، البحث، الطباعة بالسعر، وتدوير/حذف/إدراج '
+                            'صفحات وحفظ نسخة.', 'Meta', wrap=True))
+        close = QPushButton('تم')
+        close.setObjectName('Primary')
+        close.clicked.connect(dialog.accept)
+        box.addWidget(close, 0, Qt.AlignLeft)
+        dialog.exec()
+
+    # ------------------------------------------------------------- التحديث
+    def _start_update_check(self):
+        self.update_check = UpdateCheck(APP_VERSION, self.settings.get('update_url') or '')
+        self.update_check.done.connect(self._update_ready)
+        self.update_check.start()
+
+    def _update_ready(self, note):
+        self.update_note = note
+        if note:
+            self.status_sales.setToolTip(note)
+
+    def closeEvent(self, event):
+        self._cancel_search()
+        self._stop_render()
+        if self.document is not None:
+            self.document.close()
+            self.document = None
+        try:
+            size = [self.width(), self.height()]
+            self.settings.set('window', size)
+        except Exception:
+            pass
+        # التحديث ينزل بصمت ويشتغل عند الإغلاق، مثل تطبيق المكتبة
+        if self.update_note and updater.launch_staged(APP_VERSION):
+            event.accept()
+            return
+        event.accept()
+
+    # ------------------------------------------------------------ سحب وإفلات
+    def dragEnterEvent(self, event):
+        if event.mimeData().hasUrls():
+            for url in event.mimeData().urls():
+                if url.toLocalFile().lower().endswith('.pdf'):
+                    event.acceptProposedAction()
+                    return
+        event.ignore()
+
+    def dropEvent(self, event):
+        for url in event.mimeData().urls():
+            path = url.toLocalFile()
+            if path.lower().endswith('.pdf'):
+                self.load_document(path)
+                break

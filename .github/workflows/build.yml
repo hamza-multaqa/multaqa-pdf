@@ -1,0 +1,80 @@
+name: build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-and-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pyinstaller
+
+      - name: Run tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m unittest discover -s tests -v
+
+      - name: Build MultaqaPDF.exe
+        run: >
+          pyinstaller --noconfirm --clean --windowed --onefile --noupx
+          --name MultaqaPDF --icon "assets/icon.ico"
+          --add-data "assets;assets" --collect-all pypdfium2 --collect-all truststore
+          main.py
+
+      - name: Write update.json
+        id: manifest
+        shell: pwsh
+        run: |
+          $text = Get-Content -Raw -Encoding utf8 app/paths.py
+          $match = [regex]::Match($text, "APP_VERSION\s*=\s*'([0-9.]+)'")
+          if (-not $match.Success) { throw 'APP_VERSION not found in app/paths.py' }
+          $version = $match.Groups[1].Value
+          $exe = 'dist/MultaqaPDF.exe'
+          if (-not (Test-Path $exe)) { throw 'the build did not produce dist/MultaqaPDF.exe' }
+          $sha = (Get-FileHash -Algorithm SHA256 -Path $exe).Hash.ToLower()
+          $size = (Get-Item $exe).Length
+          $manifest = [ordered]@{
+            version = $version
+            url     = 'https://github.com/hamza-multaqa/multaqa-pdf/releases/latest/download/MultaqaPDF.exe'
+            sha256  = $sha
+            size    = $size
+            notes   = 'النسخة الأولى: عرض وتصفح وبحث وطباعة بسعر، مع تدوير وحذف وإدراج صفحات وحفظ نسخة.'
+          }
+          $json = ($manifest | ConvertTo-Json) + "`n"
+          [System.IO.File]::WriteAllText((Join-Path $PWD 'update.json'), $json, (New-Object System.Text.UTF8Encoding($false)))
+          Get-Content update.json
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "sha=$sha" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "size=$size" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: Publish the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "v${{ steps.manifest.outputs.version }}"
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag --title "Multaqa PDF ${{ steps.manifest.outputs.version }}" --notes "النسخة الأولى من قارئ الملتقى" --latest
+            if ($LASTEXITCODE -ne 0) { Write-Host "release $tag already exists, uploading to it" }
+          }
+          gh release upload $tag dist/MultaqaPDF.exe update.json --clobber
+          if ($LASTEXITCODE -ne 0) { throw 'uploading the release assets failed' }
+          Write-Host "size=${{ steps.manifest.outputs.size }} sha256=${{ steps.manifest.outputs.sha }}"

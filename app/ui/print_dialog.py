@@ -1,0 +1,500 @@
+# -*- coding: utf-8 -*-
+"""نافذة الطباعة: كل شي بمكان واحد — الطابعة، الورق، الوجهان، النطاق، والسعر."""
+from PySide6.QtCore import QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QIcon, QPixmap
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFrame, QGridLayout, QHBoxLayout,
+                               QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
+                               QProgressDialog, QPushButton, QSizePolicy, QSpinBox, QVBoxLayout,
+                               QWidget)
+
+from .. import icons, printjob, theme
+from ..doc import PdfError
+from ..printjob import Cost, RangeError
+from .widgets import Chip, Divider, Segmented, label
+
+SIDES_OPTIONS = [
+    ('single', 'وجه واحد'),
+    ('duplex_long', 'وجهين — قلب طويل'),
+    ('duplex_short', 'وجهين — قلب قصير'),
+    ('manual', 'وجهين — قلب يدوي'),
+]
+
+RANGE_OPTIONS = [
+    ('all', 'كل الصفحات'),
+    ('current', 'الصفحة الحالية'),
+    ('range', 'نطاق مخصص'),
+]
+
+
+class PrintDialog(QDialog):
+    """يجمع خيارات الطباعة، يحسب السعر مباشرة، ويطبع ويسجّل الطلب."""
+
+    printed = Signal(dict)
+
+    def __init__(self, document, settings, sales, current_page=0, parent=None):
+        super().__init__(parent)
+        self.document = document
+        self.settings = settings
+        self.sales = sales
+        self.current_page = current_page
+        self.worker = None
+        self.cost = Cost(0, 0, 0, 1, 40, 0, True)
+        self.setWindowTitle('طباعة')
+        self.setObjectName('Root')
+        self.setWindowFlag(Qt.WindowType.Dialog, True)
+        self.setMinimumSize(1000, 660)
+        self.setStyleSheet(theme.sheet() + f'QDialog {{ background: {theme.BG}; }}')
+        self.setLayoutDirection(Qt.RightToLeft)
+        self._build()
+        self._load_defaults()
+        self._refresh()
+
+    # ------------------------------------------------------------------ بناء
+    def _build(self):
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(18, 14, 18, 16)
+        outer.setSpacing(12)
+
+        head = QHBoxLayout()
+        head.setSpacing(10)
+        badge = QLabel()
+        badge.setPixmap(icons.pixmap('print', 18, '#FFF3E6'))
+        badge.setFixedSize(34, 34)
+        badge.setAlignment(Qt.AlignCenter)
+        badge.setStyleSheet(f'background: {theme.ACCENT}; border-radius: 12px;')
+        head.addWidget(badge)
+        titles = QVBoxLayout()
+        titles.setSpacing(1)
+        titles.addWidget(label('طباعة', 'H1'))
+        self.subtitle = label('', 'Meta')
+        titles.addWidget(self.subtitle)
+        head.addLayout(titles)
+        head.addStretch(1)
+        close = QPushButton('إغلاق')
+        close.setObjectName('Ghost')
+        close.clicked.connect(self.reject)
+        head.addWidget(close)
+        outer.addLayout(head)
+
+        body = QHBoxLayout()
+        body.setSpacing(14)
+        body.addWidget(self._options_panel(), 1)
+        body.addWidget(self._summary_panel())
+        outer.addLayout(body, 1)
+
+    def _options_panel(self):
+        panel = QFrame()
+        panel.setObjectName('Panel')
+        box = QVBoxLayout(panel)
+        box.setContentsMargins(16, 14, 16, 14)
+        box.setSpacing(10)
+
+        box.addWidget(label('الطابعة', 'FieldLabel'))
+        self.printer_list = QListWidget()
+        self.printer_list.setFixedHeight(122)
+        self.printer_list.setIconSize(QSize(15, 15))
+        self.printer_list.setStyleSheet(
+            f'QListWidget {{ background: {theme.PANEL_2}; border: 1px solid {theme.EDGE_SOFT};'
+            f' border-radius: 12px; padding: 4px; }}'
+            f'QListWidget::item {{ padding: 8px 10px; border-radius: 9px; color: {theme.TEXT}; }}'
+            f'QListWidget::item:hover {{ background: #241D1F; }}'
+            f'QListWidget::item:selected {{ background: rgba(128,20,53,0.35);'
+            f' border: 1px solid {theme.ACCENT_HOT}; }}')
+        box.addWidget(self.printer_list)
+        self.printer_note = label('', 'Meta')
+        box.addWidget(self.printer_note)
+
+        box.addWidget(Divider())
+        paper_grid = QGridLayout()
+        paper_grid.setHorizontalSpacing(10)
+        paper_grid.setVerticalSpacing(5)
+        paper_grid.addWidget(label('مقاس الورق', 'FieldLabel'), 0, 0)
+        paper_grid.addWidget(label('الاتجاه', 'FieldLabel'), 0, 1)
+        self.paper_box = QComboBox()
+        self.paper_box.setMinimumWidth(150)
+        paper_grid.addWidget(self.paper_box, 1, 0)
+        self.orientation = Segmented([('portrait', 'عمودي'), ('landscape', 'أفقي')], 'portrait')
+        paper_grid.addWidget(self.orientation, 1, 1)
+        paper_grid.setColumnStretch(0, 3)
+        paper_grid.setColumnStretch(1, 4)
+        box.addLayout(paper_grid)
+
+        box.addWidget(label('الطباعة على الوجهين', 'FieldLabel'))
+        self.sides = Segmented(SIDES_OPTIONS, 'duplex_long')
+        box.addWidget(self.sides)
+
+        box.addWidget(Divider())
+        box.addWidget(label('نطاق الصفحات', 'FieldLabel'))
+        self.range_mode = Segmented(RANGE_OPTIONS, 'all')
+        box.addWidget(self.range_mode)
+        range_row = QHBoxLayout()
+        range_row.setSpacing(8)
+        self.range_edit = QLineEdit()
+        self.range_edit.setPlaceholderText('مثال: 1-5, 8, 11-')
+        self.range_edit.setEnabled(False)
+        range_row.addWidget(self.range_edit, 1)
+        self.parity = QComboBox()
+        self.parity.addItem('الكل', 'all')
+        self.parity.addItem('الفردية فقط', 'odd')
+        self.parity.addItem('الزوجية فقط', 'even')
+        range_row.addWidget(self.parity)
+        box.addLayout(range_row)
+        self.reverse = QCheckBox('ترتيب معكوس')
+        box.addWidget(self.reverse)
+
+        box.addWidget(Divider())
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(10)
+        grid.setVerticalSpacing(8)
+        grid.addWidget(label('صفحات بالورقة', 'FieldLabel'), 0, 0)
+        self.per_sheet = QComboBox()
+        self.per_sheet.addItem('صفحة واحدة', 1)
+        self.per_sheet.addItem('صفحتان (2-up)', 2)
+        self.per_sheet.setMinimumWidth(130)
+        grid.addWidget(self.per_sheet, 1, 0)
+        grid.addWidget(label('عدد النسخ', 'FieldLabel'), 0, 1)
+        self.copies = QSpinBox()
+        self.copies.setRange(1, 500)
+        self.copies.setValue(1)
+        self.copies.setMinimumWidth(90)
+        grid.addWidget(self.copies, 1, 1)
+        grid.addWidget(label('جودة الطباعة', 'FieldLabel'), 0, 2)
+        self.quality = QComboBox()
+        self.quality.addItem('عالية (300)', 300)
+        self.quality.addItem('اقتصادية (200)', 200)
+        self.quality.addItem('أعلى (400)', 400)
+        self.quality.setMinimumWidth(130)
+        grid.addWidget(self.quality, 1, 2)
+        grid.setColumnStretch(0, 1)
+        grid.setColumnStretch(1, 1)
+        grid.setColumnStretch(2, 1)
+        box.addLayout(grid)
+
+        options_row = QHBoxLayout()
+        options_row.setSpacing(14)
+        self.booklet = QCheckBox('كتيّب (A5 على A4، خياطة وسطية)')
+        self.auto_rotate = QCheckBox('تدوير الصفحات تلقائياً')
+        self.auto_rotate.setChecked(True)
+        options_row.addWidget(self.booklet)
+        options_row.addWidget(self.auto_rotate)
+        options_row.addStretch(1)
+        box.addLayout(options_row)
+        box.addStretch(1)
+        return panel
+
+    def _summary_panel(self):
+        panel = QFrame()
+        panel.setObjectName('Panel')
+        panel.setFixedWidth(330)
+        box = QVBoxLayout(panel)
+        box.setContentsMargins(16, 14, 16, 14)
+        box.setSpacing(10)
+
+        box.addWidget(label('ملخص الطباعة', 'Section'))
+        top = QHBoxLayout()
+        top.setSpacing(10)
+        self.preview = QLabel()
+        self.preview.setFixedSize(78, 106)
+        self.preview.setAlignment(Qt.AlignCenter)
+        self.preview.setStyleSheet(
+            f'background: {theme.PANEL_2}; border: 1px solid {theme.EDGE_SOFT}; border-radius: 8px;')
+        top.addWidget(self.preview, 0, Qt.AlignTop)
+        names = QVBoxLayout()
+        names.setSpacing(3)
+        self.doc_name = label('', 'DocName', wrap=True)
+        self.doc_meta = label('', 'Meta')
+        names.addWidget(self.doc_name)
+        names.addWidget(self.doc_meta)
+        names.addStretch(1)
+        top.addLayout(names, 1)
+        box.addLayout(top)
+
+        self.summary = QGridLayout()
+        self.summary.setHorizontalSpacing(8)
+        self.summary.setVerticalSpacing(7)
+        box.addLayout(self.summary)
+        self.summary_rows = {}
+        for row, (key, title) in enumerate([
+                ('printer', 'الطابعة'), ('paper', 'الورق'), ('sides', 'الوجهان'),
+                ('pages', 'الصفحات'), ('sheets', 'الأوراق (سعر)'), ('paper_count', 'ورق فعلي'),
+                ('time', 'الوقت المتوقع')]):
+            name = label(title, 'Meta')
+            value = label('—', 'Num')
+            value.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+            self.summary.addWidget(name, row, 0)
+            self.summary.addWidget(value, row, 1)
+            self.summary_rows[key] = value
+
+        box.addWidget(Divider())
+        rate_row = QHBoxLayout()
+        rate_row.addWidget(label('سعر الورقة', 'FieldLabel'))
+        rate_row.addStretch(1)
+        self.rate = QSpinBox()
+        self.rate.setRange(0, 100000)
+        self.rate.setSingleStep(5)
+        self.rate.setSuffix(' د.ع')
+        self.rate.setFixedWidth(120)
+        rate_row.addWidget(self.rate)
+        box.addLayout(rate_row)
+
+        total_row = QHBoxLayout()
+        total_row.addWidget(label('الإجمالي', 'FieldLabel'))
+        total_row.addStretch(1)
+        self.total_label = label('0', 'BigPrice')
+        currency = label('د.ع', 'Meta')
+        total_row.addWidget(self.total_label)
+        total_row.addWidget(currency, 0, Qt.AlignBottom)
+        box.addLayout(total_row)
+        self.note = label('يتسجل الطلب كعملية بيع في سجل المبيعات', 'Meta')
+        box.addWidget(self.note)
+        box.addStretch(1)
+
+        self.print_button = QPushButton('طباعة')
+        self.print_button.setObjectName('Primary')
+        self.print_button.setIcon(icons.icon('print', 17, '#FFF3E6'))
+        self.print_button.setIconSize(QSize(17, 17))
+        self.print_button.setMinimumHeight(44)
+        self.print_button.clicked.connect(self._print)
+        box.addWidget(self.print_button)
+
+        cancel = QPushButton('إلغاء')
+        cancel.setObjectName('Ghost')
+        cancel.setMinimumHeight(38)
+        cancel.clicked.connect(self.reject)
+        box.addWidget(cancel)
+        return panel
+
+    # ------------------------------------------------------------- التهيئة
+    def _load_defaults(self):
+        self.subtitle.setText(f'{self.document.title()} · {self.document.page_count()} صفحة')
+        self.doc_name.setText(self.document.title())
+        self.doc_meta.setText(f'{self.document.page_count()} صفحة · A4')
+
+        printers = printjob.available_printers()
+        self._has_printers = bool(printers)
+        wanted = self.settings.get('printer') or printjob.default_printer()
+        default_name = printjob.default_printer()
+        for name in printers:
+            label_text = name + ('  ·  الافتراضية' if name == default_name else '')
+            item = QListWidgetItem(label_text)
+            item.setData(Qt.UserRole, name)
+            item.setIcon(icons.icon('print', 15, theme.MUTED))
+            self.printer_list.addItem(item)
+            if name == wanted:
+                self.printer_list.setCurrentItem(item)
+        if printers and self.printer_list.currentRow() < 0:
+            self.printer_list.setCurrentRow(0)
+        if not printers:
+            item = QListWidgetItem('ما لكيت طابعة مثبتة')
+            self.printer_list.addItem(item)
+            self.printer_note.setText('وصل طابعة وشغّلها، بعدين افتح النافذة من جديد.')
+            self.print_button.setEnabled(False)
+
+        self.paper_box.clear()
+        for name in printjob.paper_sizes_for(self._printer_name() if printers else ''):
+            self.paper_box.addItem(name)
+        paper = self.settings.get('paper') or 'A4'
+        index = self.paper_box.findText(paper)
+        if index >= 0:
+            self.paper_box.setCurrentIndex(index)
+
+        self.rate.setValue(int(self.settings.get('price_per_sheet') or 40))
+        copies = 1
+        self.copies.setValue(copies)
+        per = int(self.settings.get('pages_per_sheet') or 2)
+        self.per_sheet.setCurrentIndex(0 if per == 1 else 1)
+        sides = self.settings.get('sides') or 'duplex_long'
+        self.sides.set_value(sides)
+        quality = int(self.settings.get('quality_dpi') or 300)
+        q_index = self.quality.findData(quality)
+        if q_index >= 0:
+            self.quality.setCurrentIndex(q_index)
+
+        self.printer_list.currentRowChanged.connect(self._printer_changed)
+        self.paper_box.currentTextChanged.connect(self._refresh)
+        self.orientation.changed.connect(self._refresh)
+        self.sides.changed.connect(self._refresh)
+        self.range_mode.changed.connect(self._range_mode_changed)
+        self.range_edit.textChanged.connect(self._refresh)
+        self.parity.currentIndexChanged.connect(self._refresh)
+        self.reverse.toggled.connect(self._refresh)
+        self.per_sheet.currentIndexChanged.connect(self._refresh)
+        self.copies.valueChanged.connect(self._refresh)
+        self.quality.currentIndexChanged.connect(self._refresh)
+        self.booklet.toggled.connect(self._refresh)
+        self.auto_rotate.toggled.connect(self._refresh)
+        self.rate.valueChanged.connect(self._refresh)
+
+    def _printer_name(self):
+        item = self.printer_list.currentItem()
+        if item is None:
+            return ''
+        return item.data(Qt.UserRole) or item.text()
+
+    def _printer_changed(self, row):
+        name = self._printer_name() if row >= 0 else ''
+        current = self.paper_box.currentText()
+        self.paper_box.blockSignals(True)
+        self.paper_box.clear()
+        for size in printjob.paper_sizes_for(name):
+            self.paper_box.addItem(size)
+        index = self.paper_box.findText(current)
+        self.paper_box.setCurrentIndex(max(0, index))
+        self.paper_box.blockSignals(False)
+        self._refresh()
+
+    def _range_mode_changed(self, mode):
+        self.range_edit.setEnabled(mode == 'range')
+        if mode == 'range' and not self.range_edit.text():
+            self.range_edit.setText(f'1-{min(24, self.document.page_count())}')
+            self.range_edit.setFocus()
+        self._refresh()
+
+    # ------------------------------------------------------------- الحسابات
+    def _selected_pages(self):
+        mode = self.range_mode.value() or 'all'
+        parity = self.parity.currentData() or 'all'
+        try:
+            return printjob.select_pages(self.document.page_count(), mode,
+                                         self.range_edit.text(), parity,
+                                         self.reverse.isChecked(), self.current_page)
+        except RangeError:
+            return []
+
+    def _refresh(self):
+        pages = self._selected_pages()
+        per = self.per_sheet.currentData() or 2
+        booklet = self.booklet.isChecked()
+        sides_key = self.sides.value() or 'single'
+        duplex = sides_key != 'single'
+        cost = printjob.estimate(len(pages), 1 if booklet else per, self.copies.value(),
+                                 self.rate.value(), duplex, booklet)
+        self.cost = cost
+        sides = printjob.build_sides(pages, 1 if booklet else per, booklet)
+        self._sides = sides
+        self._pages = pages
+
+        printer = self._printer_name() or '—'
+        self.summary_rows['printer'].setText(printer)
+        self.summary_rows['paper'].setText(f'{self.paper_box.currentText()} · '
+                                           f'{"أفقي" if self.orientation.value() == "landscape" else "عمودي"}')
+        self.summary_rows['sides'].setText(dict(SIDES_OPTIONS).get(sides_key, '—'))
+        self.summary_rows['pages'].setText(f'{len(pages)} من {self.document.page_count()}')
+        self.summary_rows['sheets'].setText(f'{cost.sides} ورقة')
+        self.summary_rows['paper_count'].setText(f'{cost.paper_sheets} ورقة'
+                                                 if duplex else f'{cost.sides} ورقة')
+        seconds = max(4, int(len(sides) * self.copies.value() * 1.1))
+        self.summary_rows['time'].setText(
+            'أقل من دقيقة' if seconds < 60 else f'حوالي {max(1, round(seconds / 60))} دقيقة')
+        self.total_label.setText(f'{cost.total:,}')
+
+        error = ''
+        if not pages:
+            error = 'النطاق ما فيه صفحات — صحّح النطاق.'
+        self.print_button.setEnabled(not error and getattr(self, '_has_printers', False))
+        self.note.setText(error or 'يتسجل الطلب كعملية بيع في سجل المبيعات')
+
+        if sides:
+            QTimer.singleShot(0, lambda: self._draw_preview(sides[0]))
+        else:
+            self.preview.clear()
+
+    def _draw_preview(self, side):
+        try:
+            image = printjob.preview_sheet(self.document, side, width=150,
+                                           auto_rotate=self.auto_rotate.isChecked())
+        except Exception:
+            return
+        if image.isNull():
+            return
+        pixmap = QPixmap.fromImage(image)
+        self.preview.setPixmap(pixmap.scaled(74, 102, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+
+    # -------------------------------------------------------------- الطباعة
+    def _print(self):
+        if not self._pages:
+            QMessageBox.warning(self, 'طباعة', 'النطاق ما فيه صفحات.')
+            return
+        sides = list(self._sides)
+        if not sides:
+            return
+        manual = self.sides.value() == 'manual'
+        self.settings.set('price_per_sheet', self.rate.value())
+        self.settings.set('paper', self.paper_box.currentText())
+        self.settings.set('pages_per_sheet', self.per_sheet.currentData() or 2)
+        self.settings.set('sides', self.sides.value() or 'single')
+        self.settings.set('quality_dpi', self.quality.currentData() or 300)
+        if self._printer_name():
+            self.settings.set('printer', self._printer_name())
+
+        passes = [sides]
+        if manual:
+            passes = [sides[0::2], list(reversed(sides[1::2]))]
+        self._run_passes(passes, 0)
+
+    def _run_passes(self, passes, index):
+        if index >= len(passes):
+            self._finish_ok()
+            return
+        if index == 1:
+            QMessageBox.information(
+                self, 'قلب الأوراق',
+                'خلصنا الأوجه الأولى.\n\nاقلب كومة الورق وحطّها بالدرج، بعدين اضغط «موافق» '
+                'حتى نطبع الأوجه الثانية.')
+        self._print_pass(passes[index], lambda: self._run_passes(passes, index + 1))
+
+    def _print_pass(self, sides, done):
+        total = len(sides)
+        progress = QProgressDialog(f'جاري الطباعة… 0 من {total}', 'إلغاء', 0, total, self)
+        progress.setWindowTitle('طباعة')
+        progress.setWindowModality(Qt.WindowModal)
+        progress.setMinimumDuration(0)
+        progress.setMinimumWidth(420)
+        progress.setStyleSheet(theme.sheet())
+        progress.setLayoutDirection(Qt.RightToLeft)
+        worker = printjob.PrintWorker(
+            self.document, sides,
+            self._printer_name(),
+            self.paper_box.currentText(), self.orientation.value() == 'landscape',
+            self.sides.value() or 'single', self.copies.value(),
+            auto_rotate=self.auto_rotate.isChecked())
+        self.worker = worker
+
+        def on_progress(done_count, count):
+            progress.setMaximum(count)
+            progress.setValue(done_count)
+            progress.setLabelText(f'جاري الطباعة… {done_count} من {count}')
+
+        worker.progress.connect(on_progress)
+        worker.failed.connect(lambda message: (progress.close(), self._fail(message)))
+        worker.finished_ok.connect(lambda ok: (progress.close(), done() if ok else None))
+        progress.canceled.connect(worker.cancel)
+        worker.start()
+
+    def _fail(self, message):
+        self._failed = message
+        QMessageBox.critical(self, 'الطباعة ما كمّلت', message)
+
+    def _finish_ok(self):
+        record = {
+            'title': self.document.title(),
+            'pages': len(self._pages),
+            'sheets': self.cost.sides,
+            'copies': self.cost.copies,
+            'unit_price': self.cost.rate,
+            'total': self.cost.total,
+            'mode': self.sides.value() or 'single',
+            'paper': self.paper_box.currentText(),
+            'printer': self._printer_name(),
+            'file': self.document.path,
+        }
+        self.sales.log(record['title'], record['pages'], record['sheets'], record['copies'],
+                       record['unit_price'], record['total'], mode=record['mode'],
+                       paper=record['paper'], printer=record['printer'], file=record['file'])
+        self.printed.emit(record)
+        self.accept()
+
+    def closeEvent(self, event):
+        if self.worker is not None and self.worker.isRunning():
+            self.worker.cancel()
+        super().closeEvent(event)

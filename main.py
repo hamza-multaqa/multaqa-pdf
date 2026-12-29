@@ -1,0 +1,78 @@
+# -*- coding: utf-8 -*-
+"""نقطة البداية: تحديث معلّق، ثم الخطوط، ثم النافذة."""
+import sys
+
+from PySide6.QtCore import Qt, qVersion
+from PySide6.QtGui import QFont, QFontDatabase, QIcon
+from PySide6.QtWidgets import QApplication
+
+from app import theme, updater
+from app.paths import APP_NAME, APP_TITLE, APP_VERSION, assets_dir
+from app.sales import SalesLog
+from app.settings import Settings
+from app.ui.main_window import MainWindow
+
+
+def app_icon():
+    icon_path = assets_dir() / 'icon.ico'
+    if icon_path.is_file():
+        return QIcon(str(icon_path))
+    return QIcon()
+
+
+def load_fonts():
+    """كل خط بـassets/fonts يتحمّل، وكل دور ياخذ وجهه مع بديل آمن."""
+    folder = assets_dir() / 'fonts'
+    families = []
+    if folder.is_dir():
+        for path in sorted(folder.glob('*.ttf')):
+            font_id = QFontDatabase.addApplicationFont(str(path))
+            if font_id >= 0:
+                families.extend(QFontDatabase.applicationFontFamilies(font_id))
+
+    def pick(*wanted):
+        for name in wanted:
+            if name in families:
+                return name
+        return None
+
+    theme.FONT = pick('Tajawal', 'Tajawal Medium', 'Cairo') or 'Segoe UI'
+    theme.FONT_DISPLAY = pick('Tajawal', 'Cairo') or 'Segoe UI'
+    theme.FONT_NUM = pick('Cairo', 'Tajawal') or theme.FONT
+    return families
+
+
+def main():
+    # نسخة أحدث جاهزة على القرص؟ تفتح هي، وهذي تسكّر.
+    if updater.launch_staged(APP_VERSION):
+        return 0
+    if int(qVersion().split('.')[0]) < 6 and hasattr(Qt, 'AA_EnableHighDpiScaling'):
+        QApplication.setAttribute(Qt.AA_EnableHighDpiScaling, True)
+    application = QApplication(sys.argv)
+    application.setApplicationName(APP_TITLE)
+    application.setOrganizationName(APP_NAME)
+    application.setWindowIcon(app_icon())
+    load_fonts()
+    font = QFont(theme.FONT)
+    font.setPointSizeF(11.0)
+    application.setFont(font)
+    application.setLayoutDirection(Qt.RightToLeft)
+    application.setStyleSheet(theme.sheet())
+
+    settings = Settings()
+    sales = SalesLog()
+    window = MainWindow(settings, sales)
+    screen = QApplication.primaryScreen()
+    area = screen.availableGeometry() if screen is not None else None
+    if area is not None:
+        width = max(1100, min(1500, area.width() - 60))
+        height = max(720, min(940, area.height() - 60))
+        window.resize(width, height)
+        window.move(area.x() + (area.width() - width) // 2,
+                    area.y() + (area.height() - height) // 2)
+    window.show()
+    return application.exec()
+
+
+if __name__ == '__main__':
+    sys.exit(main())
