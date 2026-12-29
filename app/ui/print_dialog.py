@@ -78,8 +78,9 @@ class PrintDialog(QDialog):
 
         body = QHBoxLayout()
         body.setSpacing(14)
-        body.addWidget(self._options_panel(), 1)
+        # الملخص على اليمين (أول ما تقع عليه العين)، والخيارات على اليسار
         body.addWidget(self._summary_panel())
+        body.addWidget(self._options_panel(), 1)
         outer.addLayout(body, 1)
 
     def _options_panel(self):
