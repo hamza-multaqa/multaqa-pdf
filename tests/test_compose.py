@@ -10,7 +10,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from PySide6.QtWidgets import QApplication  # noqa: E402
@@ -19,6 +18,18 @@ from app import printjob  # noqa: E402
 from app.doc import PageSpec, PdfDocument  # noqa: E402
 
 SAMPLE = Path(__file__).resolve().parent.parent / 'tests' / 'sample.pdf'
+
+
+def make_app():
+    """QApplication على أي منصة: لو ما فيه شاشة، نرجع للـoffscreen."""
+    app = QApplication.instance()
+    if app is not None:
+        return app
+    try:
+        return QApplication([])
+    except Exception:
+        os.environ['QT_QPA_PLATFORM'] = 'offscreen'
+        return QApplication([])
 
 
 def make_sample(path):
@@ -42,7 +53,7 @@ def make_sample(path):
 class ComposeTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.app = QApplication.instance() or QApplication([])
+        cls.app = make_app()
         cls.folder = tempfile.TemporaryDirectory()
         cls.sample = Path(cls.folder.name) / 'sample.pdf'
         make_sample(cls.sample)
