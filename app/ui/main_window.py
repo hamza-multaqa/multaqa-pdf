@@ -13,6 +13,7 @@ from .. import icons, ops, printjob, theme, updater
 from ..doc import PageSpec, PdfDocument, PdfError
 from ..paths import APP_TITLE, APP_VERSION
 from .print_dialog import PrintDialog
+from .props import PropertiesPanel
 from .search import SearchWorker
 from .settings_dialog import SettingsDialog
 from .start_page import StartPage
@@ -121,11 +122,14 @@ class MainWindow(QWidget):
         self.viewer.page_changed.connect(self._page_changed)
         self.viewer.zoom_changed.connect(self._zoom_changed)
         self.viewer.resized.connect(self._place_pill)
-        reader_row.addWidget(self.viewer, 1)
         self.thumbs = ThumbPanel()
         self.thumbs.page_picked.connect(self._thumb_picked)
         self.thumbs.menu_requested.connect(self._thumb_menu)
+        # من اليمين: شريط الصفحات، بعدها الصفحة، وعلى اليسار لوحة الخصائص
         reader_row.addWidget(self.thumbs)
+        reader_row.addWidget(self.viewer, 1)
+        self.props = PropertiesPanel()
+        reader_row.addWidget(self.props)
         self.stack.addWidget(self.reader)
         root.addWidget(self.stack, 1)
 
@@ -162,8 +166,9 @@ class MainWindow(QWidget):
         row.setContentsMargins(12, 8, 12, 8)
         row.setSpacing(8)
 
-        self.print_button = TextIconButton('print', 'طباعة', primary=True)
-        self.print_button.setMinimumWidth(110)
+        self.print_button = TextIconButton('print', 'طباعة', primary=True, icon_size=19)
+        self.print_button.setMinimumWidth(132)
+        self.print_button.setMinimumHeight(46)
         self.print_button.clicked.connect(self.open_print)
         row.addWidget(self.print_button)
 
@@ -335,6 +340,16 @@ class MainWindow(QWidget):
                        self.search_box, self.thumbs_button, self.print_button):
             widget.setEnabled(enabled)
 
+    def _update_props(self):
+        if self.document is None:
+            self.props.clear()
+            return
+        width, height = self.document.size(self.viewer.current)
+        self.props.update_info(name=Path(self.document.path).name,
+                               pages=self.document.page_count(),
+                               width_pt=width, height_pt=height,
+                               current=self.viewer.current + 1, zoom=self.viewer.zoom)
+
     def _update_header(self):
         if self.document is None:
             self.doc_title.setText('')
@@ -357,6 +372,7 @@ class MainWindow(QWidget):
         self.status_doc.setText(f'{self.document.page_count()} صفحة · A4 · {mm(width)}×{mm(height)} ملم')
         self.status_page.setText(f'صفحة {self.viewer.current + 1} من {self.document.page_count()}')
         self.page_chip.setText(f'{self.viewer.current + 1} / {self.document.page_count()}')
+        self._update_props()
 
     def _refresh_sales_status(self):
         today = self.sales.today()
@@ -374,6 +390,7 @@ class MainWindow(QWidget):
 
     def _zoom_changed(self, zoom):
         self.zoom_label.setText(f'{int(round(zoom * 100))}%')
+        self._update_props()
         self.status_zoom.setText(f'معاينة عالية الدقة · {int(round(zoom * 100))}%')
 
     def _thumb_picked(self, index):

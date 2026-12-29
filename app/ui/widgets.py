@@ -32,7 +32,11 @@ class TextIconButton(QPushButton):
         self.setIcon(icons.icon(name, icon_size, '#FFF3E6' if primary else theme.TEXT))
         self.setIconSize(QSize(icon_size, icon_size))
         self.setCursor(Qt.PointingHandCursor)
-        self.setMinimumHeight(36)
+        self.setMinimumHeight(44 if primary else 36)
+        if primary:
+            # الطباعة هي أهم زر بالبرنامج: أعرض وأكبر من الباقي
+            self.setStyleSheet(
+                'QPushButton { padding: 10px 22px; font-size: 15px; border-radius: 12px; }')
 
 
 class Chip(QLabel):
