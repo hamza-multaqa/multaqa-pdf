@@ -206,23 +206,33 @@ class PrintDialog(QDialog):
         box.setSpacing(10)
 
         box.addWidget(label('ملخص الطباعة', 'Section'))
-        top = QHBoxLayout()
-        top.setSpacing(10)
-        self.preview = QLabel()
-        self.preview.setFixedSize(78, 106)
-        self.preview.setAlignment(Qt.AlignCenter)
-        self.preview.setStyleSheet(
-            f'background: {theme.PANEL_2}; border: 1px solid {theme.EDGE_SOFT}; border-radius: 8px;')
-        top.addWidget(self.preview, 0, Qt.AlignTop)
-        names = QVBoxLayout()
-        names.setSpacing(3)
         self.doc_name = label('', 'DocName', wrap=True)
+        box.addWidget(self.doc_name)
         self.doc_meta = label('', 'Meta')
-        names.addWidget(self.doc_name)
-        names.addWidget(self.doc_meta)
-        names.addStretch(1)
-        top.addLayout(names, 1)
-        box.addLayout(top)
+        box.addWidget(self.doc_meta)
+
+        # معاينة الورقة الفعلية: الوجه الأمامي والخلفي جنب بعض
+        box.addWidget(label('معاينة الورقة الفعلية', 'FieldLabel'))
+        sheets_row = QHBoxLayout()
+        sheets_row.setSpacing(10)
+        self.preview_front = QLabel()
+        self.preview_back = QLabel()
+        for caption, holder in (('الوجه الأمامي', self.preview_front),
+                                ('الوجه الخلفي', self.preview_back)):
+            column = QVBoxLayout()
+            column.setSpacing(4)
+            holder.setFixedSize(96, 126)
+            holder.setAlignment(Qt.AlignCenter)
+            holder.setStyleSheet(
+                f'background: {theme.PANEL_2}; border: 1px solid {theme.EDGE_SOFT};'
+                f' border-radius: 8px;')
+            column.addWidget(holder, 0, Qt.AlignHCenter)
+            note = label(caption, 'Meta')
+            note.setAlignment(Qt.AlignHCenter)
+            column.addWidget(note)
+            sheets_row.addLayout(column)
+        sheets_row.addStretch(1)
+        box.addLayout(sheets_row)
 
         self.summary = QGridLayout()
         self.summary.setHorizontalSpacing(8)
@@ -230,10 +240,8 @@ class PrintDialog(QDialog):
         box.addLayout(self.summary)
         self.summary_rows = {}
         for row, (key, title) in enumerate([
-                ('printer', 'الطابعة'), ('paper', 'الورق'), ('duplex_mode', 'الوجهان'),
-                ('pages', 'الصفحات'), ('sides', 'الأوجه'), ('sheets', 'الأوراق (سعر)'),
-                ('paper_count', 'ورق فعلي'),
-                ('time', 'الوقت المتوقع'), ('sheets_total', 'سعر الأوراق'),
+                ('pages', 'الصفحات المختارة'), ('sides', 'الأوجه المستخرجة'),
+                ('paper_count', 'الورق الفعلي بالدرج'), ('sheets_total', 'تكلفة الطباعة'),
                 ('spiral', 'سبايرول'), ('press', 'كبس')]):
             name = label(title, 'Meta')
             value = label('—', 'Num')
@@ -255,7 +263,7 @@ class PrintDialog(QDialog):
         box.addLayout(rate_row)
 
         total_row = QHBoxLayout()
-        total_row.addWidget(label('الإجمالي', 'FieldLabel'))
+        total_row.addWidget(label('الإجمالي النهائي', 'FieldLabel'))
         total_row.addStretch(1)
         self.total_label = label('0', 'BigPrice')
         currency = label('د.ع', 'Meta')
@@ -266,7 +274,7 @@ class PrintDialog(QDialog):
         box.addWidget(self.note)
         box.addStretch(1)
 
-        self.print_button = QPushButton('طباعة')
+        self.print_button = QPushButton('ابدأ الطباعة وتسجيل البيع')
         self.print_button.setObjectName('Primary')
         self.print_button.setIcon(icons.icon('print', 17, '#FFF3E6'))
         self.print_button.setIconSize(QSize(17, 17))
@@ -394,21 +402,15 @@ class PrintDialog(QDialog):
         self._sides = sides
         self._pages = pages
 
-        printer = self._printer_name() or '—'
-        self.summary_rows['printer'].setText(printer)
-        self.summary_rows['paper'].setText(f'{self.paper_box.currentText()} · '
-                                           f'{"أفقي" if self.orientation.value() == "landscape" else "عمودي"}')
-        self.summary_rows['duplex_mode'].setText(dict(SIDES_OPTIONS).get(sides_key, '—'))
+        self.doc_meta.setText(
+            f'{self.document.page_count()} صفحة · {self.paper_box.currentText()} · '
+            f'{dict(SIDES_OPTIONS).get(sides_key, "—")}')
         self.summary_rows['pages'].setText(f'{len(pages)} من {self.document.page_count()}')
         self.summary_rows['sides'].setText(f'{cost.sides} وجه')
-        self.summary_rows['sheets'].setText(f'{cost.charged} ورقة')
         self.summary_rows['paper_count'].setText(f'{cost.paper_sheets} ورقة')
-        seconds = max(4, int(len(sides) * self.copies.value() * 1.1))
-        self.summary_rows['time'].setText(
-            'أقل من دقيقة' if seconds < 60 else f'حوالي {max(1, round(seconds / 60))} دقيقة')
-        self.summary_rows['sheets_total'].setText(f'{cost.sheets_total:,}')
-        self.summary_rows['spiral'].setText(f'{cost.spiral:,}' if cost.spiral else '—')
-        self.summary_rows['press'].setText(f'{cost.press:,}' if cost.press else '—')
+        self.summary_rows['sheets_total'].setText(f'{cost.sheets_total:,} د.ع')
+        self.summary_rows['spiral'].setText(f'{cost.spiral:,} د.ع' if cost.spiral else '—')
+        self.summary_rows['press'].setText(f'{cost.press:,} د.ع' if cost.press else '—')
         self.total_label.setText(f'{cost.total:,}')
 
         error = ''
@@ -419,20 +421,29 @@ class PrintDialog(QDialog):
         self.note.setText(error or rule + 'يتسجل الطلب كعملية بيع في سجل المبيعات')
 
         if sides:
-            QTimer.singleShot(0, lambda: self._draw_preview(sides[0]))
+            QTimer.singleShot(0, lambda: self._draw_previews(sides))
         else:
-            self.preview.clear()
+            self.preview_front.clear()
+            self.preview_back.clear()
 
-    def _draw_preview(self, side):
-        try:
-            image = printjob.preview_sheet(self.document, side, width=150,
-                                           auto_rotate=self.auto_rotate.isChecked())
-        except Exception:
-            return
-        if image.isNull():
-            return
-        pixmap = QPixmap.fromImage(image)
-        self.preview.setPixmap(pixmap.scaled(74, 102, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+    def _draw_previews(self, sides):
+        """الوجه الأمامي والخلفي: الوجه الأول والوجه اللي بعده."""
+        for holder, side in ((self.preview_front, sides[0] if sides else None),
+                             (self.preview_back, sides[1] if len(sides) > 1 else None)):
+            if not side:
+                holder.clear()
+                continue
+            try:
+                image = printjob.preview_sheet(self.document, side, width=150,
+                                               auto_rotate=self.auto_rotate.isChecked())
+            except Exception:
+                holder.clear()
+                continue
+            if image.isNull():
+                holder.clear()
+                continue
+            holder.setPixmap(QPixmap.fromImage(image).scaled(
+                92, 122, Qt.KeepAspectRatio, Qt.SmoothTransformation))
 
     # -------------------------------------------------------------- الطباعة
     def _print(self):
