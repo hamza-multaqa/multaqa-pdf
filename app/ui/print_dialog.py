@@ -175,15 +175,18 @@ class PrintDialog(QDialog):
         box.addLayout(grid)
 
         box.addWidget(Divider())
-        box.addWidget(label('التشطيب', 'FieldLabel'))
-        finish_row = QHBoxLayout()
-        finish_row.setSpacing(14)
-        self.spiral = QCheckBox(f'سبايرول  +{printjob.ADDON_SPIRAL:,} د.ع')
-        self.press = QCheckBox(f'كبس  +{printjob.ADDON_PRESS:,} د.ع')
-        finish_row.addWidget(self.spiral)
-        finish_row.addWidget(self.press)
-        finish_row.addStretch(1)
-        box.addLayout(finish_row)
+        box.addWidget(label('خدمات المكتبة (تُضاف لكل نسخة)', 'FieldLabel'))
+        services_grid = QGridLayout()
+        services_grid.setHorizontalSpacing(14)
+        services_grid.setVerticalSpacing(6)
+        self.service_boxes = {}
+        for position, (key, name, price) in enumerate(printjob.SERVICES):
+            mark = f'+{price:,} د.ع' if price else 'مجاناً'
+            box_mark = QCheckBox(f'{name}  {mark}')
+            self.service_boxes[key] = box_mark
+            box_mark.toggled.connect(self._refresh)
+            services_grid.addWidget(box_mark, position // 3, position % 3)
+        box.addLayout(services_grid)
 
         options_row = QHBoxLayout()
         options_row.setSpacing(14)
@@ -239,16 +242,22 @@ class PrintDialog(QDialog):
         self.summary.setVerticalSpacing(7)
         box.addLayout(self.summary)
         self.summary_rows = {}
+        self._service_row_widgets = {}
         for row, (key, title) in enumerate([
                 ('pages', 'الصفحات المختارة'), ('sides', 'الأوجه المستخرجة'),
                 ('paper_count', 'الورق الفعلي بالدرج'), ('sheets_total', 'تكلفة الطباعة'),
-                ('spiral', 'سبايرول'), ('press', 'كبس')]):
+                ('spiral', 'تغليف حلزوني'), ('cover', 'غلاف'), ('press_a5', 'كبس A5'),
+                ('press', 'كبس حراري أو دبوس'), ('stamp', 'ختم'), ('numbering', 'ترقيم')]):
             name = label(title, 'Meta')
             value = label('—', 'Num')
             value.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
             self.summary.addWidget(name, row, 0)
             self.summary.addWidget(value, row, 1)
             self.summary_rows[key] = value
+            if key in printjob.SERVICE_PRICES:
+                self._service_row_widgets[key] = (name, value)
+                name.setVisible(False)
+                value.setVisible(False)
 
         box.addWidget(Divider())
         rate_row = QHBoxLayout()
@@ -347,8 +356,7 @@ class PrintDialog(QDialog):
         self.copies.valueChanged.connect(self._refresh)
         self.quality.currentIndexChanged.connect(self._refresh)
         self.booklet.toggled.connect(self._refresh)
-        self.spiral.toggled.connect(self._refresh)
-        self.press.toggled.connect(self._refresh)
+
         self.auto_rotate.toggled.connect(self._refresh)
         self.rate.valueChanged.connect(self._refresh)
 
@@ -396,7 +404,8 @@ class PrintDialog(QDialog):
         duplex = sides_key != 'single'
         cost = printjob.estimate(len(pages), 1 if booklet else per, self.copies.value(),
                                  self.rate.value(), duplex, booklet,
-                                 spiral=self.spiral.isChecked(), press=self.press.isChecked())
+                                 services={key: widget.isChecked()
+                                           for key, widget in self.service_boxes.items()})
         self.cost = cost
         sides = printjob.build_sides(pages, 1 if booklet else per, booklet)
         self._sides = sides
@@ -409,8 +418,13 @@ class PrintDialog(QDialog):
         self.summary_rows['sides'].setText(f'{cost.sides} وجه')
         self.summary_rows['paper_count'].setText(f'{cost.paper_sheets} ورقة')
         self.summary_rows['sheets_total'].setText(f'{cost.sheets_total:,} د.ع')
-        self.summary_rows['spiral'].setText(f'{cost.spiral:,} د.ع' if cost.spiral else '—')
-        self.summary_rows['press'].setText(f'{cost.press:,} د.ع' if cost.press else '—')
+        for key in ('spiral', 'cover', 'press_a5', 'press', 'stamp', 'numbering'):
+            chosen = self.service_boxes[key].isChecked()
+            row_name, row_value = self._service_row_widgets[key]
+            row_name.setVisible(chosen)
+            row_value.setVisible(chosen)
+            amount = getattr(cost, key)
+            row_value.setText(f'{amount:,} د.ع' if amount else 'مجاناً')
         self.total_label.setText(f'{cost.total:,}')
 
         error = ''
@@ -524,11 +538,17 @@ class PrintDialog(QDialog):
             'file': self.document.path,
             'spiral': self.cost.spiral,
             'press': self.cost.press,
+            'cover': self.cost.cover,
+            'press_a5': self.cost.press_a5,
+            'stamp': self.cost.stamp,
+            'numbering': self.cost.numbering,
         }
         self.sales.log(record['title'], record['pages'], record['sheets'], record['copies'],
                        record['unit_price'], record['total'], mode=record['mode'],
                        paper=record['paper'], printer=record['printer'], file=record['file'],
-                       spiral=record['spiral'], press=record['press'])
+                       spiral=record['spiral'], press=record['press'], cover=record['cover'],
+                       press_a5=record['press_a5'], stamp=record['stamp'],
+                       numbering=record['numbering'])
         self.printed.emit(record)
         self.accept()
 

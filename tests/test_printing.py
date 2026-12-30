@@ -142,3 +142,40 @@ class AddOnsTest(unittest.TestCase):
         self.assertIn(printjob.ADDON_MODE, ('order', 'copy'))
         cost = printjob.estimate(5, 2, 2, 40, True, False, True, True)
         self.assertEqual(cost.addons, printjob.addon_total(True, True, 2)[2])
+
+
+class ServicesTest(unittest.TestCase):
+    """خدمات المكتبة الست: أسعار ثابتة تُضاف لكل نسخة."""
+
+    def test_the_six_services_and_their_prices(self):
+        self.assertEqual(printjob.SERVICE_PRICES['spiral'], 1000)
+        self.assertEqual(printjob.SERVICE_PRICES['cover'], 250)
+        self.assertEqual(printjob.SERVICE_PRICES['press_a5'], 200)
+        self.assertEqual(printjob.SERVICE_PRICES['press'], 500)
+        self.assertEqual(printjob.SERVICE_PRICES['stamp'], 0)
+        self.assertEqual(printjob.SERVICE_PRICES['numbering'], 0)
+        self.assertEqual(len(printjob.SERVICES), 6)
+
+    def test_two_copies_charge_each_service_twice(self):
+        cost = printjob.estimate(96, 2, 2, 40, True, False,
+                                 services={'spiral': True, 'cover': True})
+        self.assertEqual(cost.sheets_total, 3840)
+        self.assertEqual(cost.spiral, 2000)
+        self.assertEqual(cost.cover, 500)
+        self.assertEqual(cost.total, 3840 + 2500)
+
+    def test_free_services_add_nothing(self):
+        cost = printjob.estimate(10, 2, 1, 40, True, False,
+                                 services={'stamp': True, 'numbering': True})
+        self.assertEqual(cost.addons, 0)
+        self.assertEqual(cost.total, 200)
+
+    def test_all_six_services(self):
+        chosen = {key: True for key in printjob.SERVICE_PRICES}
+        cost = printjob.estimate(10, 2, 1, 40, True, False, services=chosen)
+        self.assertEqual(cost.addons, 1000 + 250 + 200 + 500)
+        self.assertEqual(cost.total, 200 + 1950)
+
+    def test_old_spiral_press_arguments_still_work(self):
+        cost = printjob.estimate(5, 2, 1, 40, True, False, spiral=True, press=True)
+        self.assertEqual(cost.total, 120 + 1500)

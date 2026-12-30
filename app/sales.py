@@ -24,7 +24,11 @@ CREATE TABLE IF NOT EXISTS sales (
     paper TEXT,
     printer TEXT,
     spiral INTEGER DEFAULT 0,
-    press INTEGER DEFAULT 0
+    press INTEGER DEFAULT 0,
+    cover INTEGER DEFAULT 0,
+    press_a5 INTEGER DEFAULT 0,
+    stamp INTEGER DEFAULT 0,
+    numbering INTEGER DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS sales_at ON sales(at);
 """
@@ -48,7 +52,7 @@ class SalesLog:
     def _upgrade(db):
         """قواعد قديمة ما فيها أعمدة الإضافات: نضيفها بدل ما نفقد السجل."""
         columns = {row[1] for row in db.execute('PRAGMA table_info(sales)')}
-        for name in ('spiral', 'press'):
+        for name in ('spiral', 'press', 'cover', 'press_a5', 'stamp', 'numbering'):
             if name not in columns:
                 db.execute(f'ALTER TABLE sales ADD COLUMN {name} INTEGER DEFAULT 0')
 
@@ -58,17 +62,19 @@ class SalesLog:
         return connection
 
     def log(self, title, pages, sheets, copies, unit_price, total, mode='', paper='',
-            printer='', file='', spiral=0, press=0):
+            printer='', file='', spiral=0, press=0, cover=0, press_a5=0,
+            stamp=0, numbering=0):
         """يسجل الطلب. يرجع رقم الصف، أو None إذا تعذر الحفظ."""
         try:
             with self._connect() as db:
                 cursor = db.execute(
                     'INSERT INTO sales (at, title, file, pages, sheets, copies, unit_price,'
-                    ' total, mode, paper, printer, spiral, press)'
-                    ' VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                    ' total, mode, paper, printer, spiral, press, cover, press_a5,'
+                    ' stamp, numbering) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
                     (datetime.now().isoformat(timespec='seconds'), title, file, int(pages),
                      int(sheets), int(copies), int(unit_price), int(total), mode, paper, printer,
-                     int(spiral), int(press)))
+                     int(spiral), int(press), int(cover), int(press_a5),
+                     int(stamp), int(numbering)))
                 return cursor.lastrowid
         except sqlite3.Error:
             return None

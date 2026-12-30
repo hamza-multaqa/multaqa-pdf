@@ -16,9 +16,20 @@ from .doc import ARABIC_DIGITS
 
 PAPER_CHOICES = ['A4', 'A5', 'A3', 'Letter', 'Legal', 'B5', 'A6']
 
-# إضافات التشطيب: سعر ثابت يُضاف على سعر الأوراق.
-ADDON_SPIRAL = 1000        # سبايرول
-ADDON_PRESS = 500          # كبس
+# خدمات المكتبة: (المفتاح، الاسم، السعر الثابت) — تُضاف على سعر الأوراق.
+SERVICES = [
+    ('spiral', 'تغليف حلزوني', 1000),
+    ('cover', 'غلاف شفاف أو ملون', 250),
+    ('press_a5', 'كبس A5', 200),
+    ('press', 'كبس حراري أو دبوس', 500),
+    ('stamp', 'ختم «مكتبة الملتقى»', 0),
+    ('numbering', 'ترقيم الصفحات', 0),
+]
+SERVICE_NAMES = {key: name for key, name, _ in SERVICES}
+SERVICE_PRICES = {key: price for key, _, price in SERVICES}
+
+ADDON_SPIRAL = SERVICE_PRICES['spiral']     # أسماء قديمة، تُبقى للتوافق
+ADDON_PRESS = SERVICE_PRICES['press']
 # قاعدة الإضافات: لكل نسخة — صاحب المطبعة أكّدها (رسمه: سبايرول 2 نسخة = 2,000).
 # القاعدة بمكان واحد: بدّلها هنا فقط ولا تحسبها في أي مكان ثاني.
 #   'order' = مرة واحدة للطلب · 'copy' = لكل نسخة
@@ -160,22 +171,34 @@ class Cost:
     total: int
     duplex: bool
     sheets_total: int = 0     # سعر الأوراق وحده
-    spiral: int = 0           # نصيب السبایرول
-    press: int = 0            # نصيب الكبس
-    addons: int = 0           # مجموع الإضافات
+    spiral: int = 0           # نصيب تغليف الحلزون
+    press: int = 0            # نصيب الكبس الحراري/الدبوس
+    cover: int = 0            # نصيب الغلاف
+    press_a5: int = 0         # نصيب كبس A5
+    stamp: int = 0            # الختم (مجاني)
+    numbering: int = 0        # الترقيم (مجاني)
+    addons: int = 0           # مجموع الخدمات
+
+
+def services_total(services=None, copies=1, mode=None):
+    """قيمة كل خدمة على حدة، ومجموعها، حسب قاعدة ADDON_MODE."""
+    chosen = services or {}
+    rule = mode or ADDON_MODE
+    times = max(1, int(copies)) if rule == 'copy' else 1
+    parts = {}
+    for key, _, price in SERVICES:
+        parts[key] = int(price) * times if chosen.get(key) else 0
+    return parts, sum(parts.values())
 
 
 def addon_total(spiral=False, press=False, copies=1, mode=None):
-    """قيمة إضافات التشطيب حسب القاعدة المضبوطة في ADDON_MODE."""
-    rule = mode or ADDON_MODE
-    times = max(1, int(copies)) if rule == 'copy' else 1
-    spiral_part = (ADDON_SPIRAL if spiral else 0) * times
-    press_part = (ADDON_PRESS if press else 0) * times
-    return spiral_part, press_part, spiral_part + press_part
+    """(سبايرول، كبس، المجموع) — توافق للنداءات القديمة."""
+    parts, total = services_total({'spiral': spiral, 'press': press}, copies, mode)
+    return parts['spiral'], parts['press'], total
 
 
 def estimate(pages, pages_per_sheet=2, copies=1, rate=40, duplex=True, booklet=False,
-             spiral=False, press=False, addon_mode=None):
+             spiral=False, press=False, addon_mode=None, services=None):
     """نفس حساب تطبيق المكتبة حرفياً: الوجهين ورقة تحمل صفحتين، والوجه الواحد صفحة.
 
     240 صفحة وجهين = 120 ورقة = 4,800 دينار على 40 — نفس الرقم اللي يطلع بالمكتبة.
@@ -191,11 +214,17 @@ def estimate(pages, pages_per_sheet=2, copies=1, rate=40, duplex=True, booklet=F
     charged = math.ceil(pages / 2) if both_sides else pages
     paper_sheets = math.ceil(sides / 2) if both_sides else sides
     sheets_total = charged * copies * rate
-    spiral_part, press_part, extras = addon_total(spiral, press, copies, addon_mode)
+    chosen = dict(services or {})
+    if spiral:
+        chosen['spiral'] = True
+    if press:
+        chosen['press'] = True
+    parts, extras = services_total(chosen, copies, addon_mode)
     return Cost(pages=pages, sides=sides, charged=charged, paper_sheets=paper_sheets,
                 copies=copies, rate=rate, total=sheets_total + extras, duplex=both_sides,
-                sheets_total=sheets_total, spiral=spiral_part, press=press_part,
-                addons=extras)
+                sheets_total=sheets_total, spiral=parts['spiral'], press=parts['press'],
+                cover=parts['cover'], press_a5=parts['press_a5'], stamp=parts['stamp'],
+                numbering=parts['numbering'], addons=extras)
 
 
 # --------------------------------------------------------------- الرسم على الورق
