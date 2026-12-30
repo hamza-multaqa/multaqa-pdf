@@ -114,14 +114,32 @@ class PrintDialog(QDialog):
         paper_grid.setContentsMargins(0, 4, 0, 0)
         paper_grid.addWidget(label('مقاس الورق', 'FieldLabel'), 0, 0)
         paper_grid.addWidget(label('الاتجاه', 'FieldLabel'), 0, 1)
+        paper_grid.addWidget(label('نوع الحبر', 'FieldLabel'), 0, 2)
+        paper_grid.addWidget(label('سعر الملون', 'FieldLabel'), 0, 3)
         self.paper_box = QComboBox()
-        self.paper_box.setMinimumWidth(150)
+        self.paper_box.setMinimumWidth(120)
         paper_grid.addWidget(self.paper_box, 1, 0)
         self.orientation = Segmented([('portrait', 'عمودي'), ('landscape', 'أفقي')], 'portrait')
+        self.orientation.setMinimumHeight(32)
         paper_grid.addWidget(self.orientation, 1, 1)
+        self.ink = Segmented(printjob.INK_OPTIONS, 'black')
+        self.ink.setMinimumHeight(32)
+        paper_grid.addWidget(self.ink, 1, 2)
+        self.colour_rate = QSpinBox()
+        self.colour_rate.setRange(0, 100000)
+        self.colour_rate.setSingleStep(5)
+        self.colour_rate.setSuffix(' د.ع')
+        self.colour_rate.setValue(printjob.COLOUR_RATE_DEFAULT)
+        self.colour_rate.setEnabled(False)
+        self.colour_rate.setMinimumWidth(95)
+        paper_grid.addWidget(self.colour_rate, 1, 3)
         paper_grid.setColumnStretch(0, 3)
-        paper_grid.setColumnStretch(1, 4)
+        paper_grid.setColumnStretch(1, 3)
+        paper_grid.setColumnStretch(2, 3)
+        paper_grid.setColumnStretch(3, 2)
         box.addLayout(paper_grid)
+        self.ink_note = label('', 'Meta')
+        box.addWidget(self.ink_note)
 
         box.addWidget(label('الطباعة على الوجهين', 'FieldLabel'))
         self.sides = Segmented(SIDES_OPTIONS, 'duplex_long')
@@ -244,7 +262,8 @@ class PrintDialog(QDialog):
         self.summary_rows = {}
         self._service_row_widgets = {}
         for row, (key, title) in enumerate([
-                ('pages', 'الصفحات المختارة'), ('sides', 'الأوجه المستخرجة'),
+                ('ink', 'نوع الحبر'), ('pages', 'الصفحات المختارة'),
+                ('sides', 'الأوجه المستخرجة'),
                 ('paper_count', 'الورق الفعلي بالدرج'), ('sheets_total', 'تكلفة الطباعة'),
                 ('spiral', 'تغليف حلزوني'), ('cover', 'غلاف'), ('press_a5', 'كبس A5'),
                 ('press', 'كبس حراري أو دبوس'), ('stamp', 'ختم'), ('numbering', 'ترقيم')]):
@@ -333,6 +352,10 @@ class PrintDialog(QDialog):
             self.paper_box.setCurrentIndex(index)
 
         self.rate.setValue(int(self.settings.get('price_per_sheet') or 40))
+        self.colour_rate.setValue(int(self.settings.get('colour_rate') or printjob.COLOUR_RATE_DEFAULT))
+        ink = self.settings.get('ink') or 'black'
+        self.ink.set_value(ink)
+        self.colour_rate.setEnabled(ink == 'colour')
         copies = 1
         self.copies.setValue(copies)
         per = int(self.settings.get('pages_per_sheet') or 2)
@@ -345,6 +368,8 @@ class PrintDialog(QDialog):
             self.quality.setCurrentIndex(q_index)
 
         self.printer_list.currentRowChanged.connect(self._printer_changed)
+        self.ink.changed.connect(self._ink_changed)
+        self.colour_rate.valueChanged.connect(self._refresh)
         self.paper_box.currentTextChanged.connect(self._refresh)
         self.orientation.changed.connect(self._refresh)
         self.sides.changed.connect(self._refresh)
@@ -405,7 +430,9 @@ class PrintDialog(QDialog):
         cost = printjob.estimate(len(pages), 1 if booklet else per, self.copies.value(),
                                  self.rate.value(), duplex, booklet,
                                  services={key: widget.isChecked()
-                                           for key, widget in self.service_boxes.items()})
+                                           for key, widget in self.service_boxes.items()},
+                                 ink=self.ink.value() or 'black',
+                                 colour_rate=self.colour_rate.value())
         self.cost = cost
         sides = printjob.build_sides(pages, 1 if booklet else per, booklet)
         self._sides = sides
@@ -414,6 +441,8 @@ class PrintDialog(QDialog):
         self.doc_meta.setText(
             f'{self.document.page_count()} صفحة · {self.paper_box.currentText()} · '
             f'{dict(SIDES_OPTIONS).get(sides_key, "—")}')
+        self.summary_rows['ink'].setText(
+            'ملون' if cost.ink == 'colour' else 'أسود')
         self.summary_rows['pages'].setText(f'{len(pages)} من {self.document.page_count()}')
         self.summary_rows['sides'].setText(f'{cost.sides} وجه')
         self.summary_rows['paper_count'].setText(f'{cost.paper_sheets} ورقة')
@@ -431,6 +460,9 @@ class PrintDialog(QDialog):
         if not pages:
             error = 'النطاق ما فيه صفحات — صحّح النطاق.'
         self.print_button.setEnabled(not error and getattr(self, '_has_printers', False))
+        hint = self._colour_hint()
+        if hint:
+            self.ink_note.setText(hint)
         rule = ('الورقة بوجهين = صفحتين · ' if duplex else 'الورقة بوجه واحد = صفحة · ')
         self.note.setText(error or rule + 'يتسجل الطلب كعملية بيع في سجل المبيعات')
 
@@ -439,6 +471,23 @@ class PrintDialog(QDialog):
         else:
             self.preview_front.clear()
             self.preview_back.clear()
+
+    def _ink_changed(self, mode):
+        colour = mode == 'colour'
+        self.colour_rate.setEnabled(colour)
+        self._refresh()
+
+    def _colour_hint(self):
+        """هل الصفحة الحالية فيها لون؟ معلومة له، ما تغيّر السعر لحالها."""
+        if self.document is None:
+            return ''
+        page = max(0, min(self.document.page_count() - 1, self.current_page))
+        try:
+            coloured = printjob.page_has_colour(self.document, page)
+        except Exception:
+            return ''
+        where = f'الصفحة {page + 1}'
+        return f'{where}: فيها ألوان — يمكن تسعيرها ملون.' if coloured else f'{where}: أسود.'
 
     def _draw_previews(self, sides):
         """الوجه الأمامي والخلفي: الوجه الأول والوجه اللي بعده."""
@@ -473,6 +522,8 @@ class PrintDialog(QDialog):
         self.settings.set('pages_per_sheet', self.per_sheet.currentData() or 2)
         self.settings.set('sides', self.sides.value() or 'single')
         self.settings.set('quality_dpi', self.quality.currentData() or 300)
+        self.settings.set('ink', self.ink.value() or 'black')
+        self.settings.set('colour_rate', self.colour_rate.value())
         if self._printer_name():
             self.settings.set('printer', self._printer_name())
 
@@ -542,13 +593,14 @@ class PrintDialog(QDialog):
             'press_a5': self.cost.press_a5,
             'stamp': self.cost.stamp,
             'numbering': self.cost.numbering,
+            'ink': self.cost.ink,
         }
         self.sales.log(record['title'], record['pages'], record['sheets'], record['copies'],
                        record['unit_price'], record['total'], mode=record['mode'],
                        paper=record['paper'], printer=record['printer'], file=record['file'],
                        spiral=record['spiral'], press=record['press'], cover=record['cover'],
                        press_a5=record['press_a5'], stamp=record['stamp'],
-                       numbering=record['numbering'])
+                       numbering=record['numbering'], ink=record['ink'])
         self.printed.emit(record)
         self.accept()
 

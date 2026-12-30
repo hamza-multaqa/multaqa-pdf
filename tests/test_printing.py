@@ -4,6 +4,8 @@
 السعر نفس حساب تطبيق المكتبة: الورقة = وجه مطبوع، صفحتان على الوجه،
 والقلب يوفّر ورقاً ولا يغيّر السعر.
 """
+import os
+import tempfile
 import sys
 import unittest
 from pathlib import Path
@@ -179,3 +181,67 @@ class ServicesTest(unittest.TestCase):
     def test_old_spiral_press_arguments_still_work(self):
         cost = printjob.estimate(5, 2, 1, 40, True, False, spiral=True, press=True)
         self.assertEqual(cost.total, 120 + 1500)
+
+
+class InkTest(unittest.TestCase):
+    """نوع الحبر: أسود بسعر الورقة، وملون بسعره الخاص."""
+
+    def test_colour_uses_its_own_rate(self):
+        black = printjob.estimate(96, 2, 1, 40, True, False)
+        colour = printjob.estimate(96, 2, 1, 40, True, False, ink='colour', colour_rate=100)
+        self.assertEqual(black.total, 1920)
+        self.assertEqual(colour.total, 4800)
+        self.assertEqual(colour.unit_rate, 100)
+        self.assertEqual(colour.ink, 'colour')
+
+    def test_colour_rate_is_editable(self):
+        cost = printjob.estimate(96, 2, 1, 40, True, False, ink='colour', colour_rate=150)
+        self.assertEqual(cost.total, 48 * 150)
+
+    def test_colour_with_services(self):
+        cost = printjob.estimate(96, 2, 1, 40, True, False, ink='colour', colour_rate=100,
+                                 services={'spiral': True})
+        self.assertEqual(cost.total, 4800 + 1000)
+
+    def test_default_is_black(self):
+        self.assertEqual(printjob.estimate(10, 2, 1, 40, True, False).ink, 'black')
+
+
+class ColourDetectionTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+        from PySide6.QtWidgets import QApplication
+        cls.app = QApplication.instance() or QApplication([])
+        cls.folder = tempfile.TemporaryDirectory()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.folder.cleanup()
+
+    def _pdf(self, name, colour):
+        from PySide6.QtGui import QColor, QPainter, QPdfWriter
+        path = Path(self.folder.name) / name
+        writer = QPdfWriter(str(path))
+        writer.setPageSize(printjob.page_size_for('A4'))
+        painter = QPainter(writer)
+        painter.fillRect(painter.viewport(), QColor('white'))
+        painter.fillRect(80, 80, 300, 200, QColor(colour))
+        painter.end()
+        return path
+
+    def test_detects_a_coloured_page(self):
+        from app.doc import PdfDocument
+        document = PdfDocument(self._pdf('colour.pdf', '#D42A2A'))
+        try:
+            self.assertTrue(printjob.page_has_colour(document, 0))
+        finally:
+            document.close()
+
+    def test_black_page_is_not_coloured(self):
+        from app.doc import PdfDocument
+        document = PdfDocument(self._pdf('black.pdf', '#000000'))
+        try:
+            self.assertFalse(printjob.page_has_colour(document, 0))
+        finally:
+            document.close()

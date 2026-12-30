@@ -28,6 +28,10 @@ SERVICES = [
 SERVICE_NAMES = {key: name for key, name, _ in SERVICES}
 SERVICE_PRICES = {key: price for key, _, price in SERVICES}
 
+# نوع الحبر: أسود أو ملون. سعر الملون للورقة، ويبقى قابلاً للتعديل في النافذة.
+COLOUR_RATE_DEFAULT = 100
+INK_OPTIONS = [('black', 'أسود'), ('colour', 'ملون')]
+
 ADDON_SPIRAL = SERVICE_PRICES['spiral']     # أسماء قديمة، تُبقى للتوافق
 ADDON_PRESS = SERVICE_PRICES['press']
 # قاعدة الإضافات: لكل نسخة — صاحب المطبعة أكّدها (رسمه: سبايرول 2 نسخة = 2,000).
@@ -178,6 +182,8 @@ class Cost:
     stamp: int = 0            # الختم (مجاني)
     numbering: int = 0        # الترقيم (مجاني)
     addons: int = 0           # مجموع الخدمات
+    ink: str = 'black'        # أسود أو ملون
+    unit_rate: int = 0        # سعر الورقة المستخدم فعلاً
 
 
 def services_total(services=None, copies=1, mode=None):
@@ -197,8 +203,31 @@ def addon_total(spiral=False, press=False, copies=1, mode=None):
     return parts['spiral'], parts['press'], total
 
 
+def page_has_colour(document, index, tolerance=26):
+    """هل الصفحة فيها لون؟ نرسمها صغيرة ونفحص تشبّع البكسل — سريع ولا يلمس الملف."""
+    try:
+        image = document.render(index, scale=0.18)
+    except Exception:
+        return False
+    if image.isNull():
+        return False
+    image = image.convertToFormat(QImage.Format.Format_RGB32)
+    width, height = image.width(), image.height()
+    if not width or not height:
+        return False
+    step = max(1, min(width, height) // 60)
+    for y in range(0, height, step):
+        for x in range(0, width, step):
+            pixel = image.pixel(x, y)
+            red, green, blue = (pixel >> 16) & 0xFF, (pixel >> 8) & 0xFF, pixel & 0xFF
+            if max(red, green, blue) - min(red, green, blue) > tolerance:
+                return True
+    return False
+
+
 def estimate(pages, pages_per_sheet=2, copies=1, rate=40, duplex=True, booklet=False,
-             spiral=False, press=False, addon_mode=None, services=None):
+             spiral=False, press=False, addon_mode=None, services=None,
+             ink='black', colour_rate=COLOUR_RATE_DEFAULT):
     """نفس حساب تطبيق المكتبة حرفياً: الوجهين ورقة تحمل صفحتين، والوجه الواحد صفحة.
 
     240 صفحة وجهين = 120 ورقة = 4,800 دينار على 40 — نفس الرقم اللي يطلع بالمكتبة.
@@ -213,7 +242,8 @@ def estimate(pages, pages_per_sheet=2, copies=1, rate=40, duplex=True, booklet=F
     sides = math.ceil(pages / per) if pages else 0
     charged = math.ceil(pages / 2) if both_sides else pages
     paper_sheets = math.ceil(sides / 2) if both_sides else sides
-    sheets_total = charged * copies * rate
+    unit_rate = int(colour_rate) if ink == 'colour' else int(rate)
+    sheets_total = charged * copies * unit_rate
     chosen = dict(services or {})
     if spiral:
         chosen['spiral'] = True
@@ -222,6 +252,7 @@ def estimate(pages, pages_per_sheet=2, copies=1, rate=40, duplex=True, booklet=F
     parts, extras = services_total(chosen, copies, addon_mode)
     return Cost(pages=pages, sides=sides, charged=charged, paper_sheets=paper_sheets,
                 copies=copies, rate=rate, total=sheets_total + extras, duplex=both_sides,
+                ink=ink, unit_rate=unit_rate,
                 sheets_total=sheets_total, spiral=parts['spiral'], press=parts['press'],
                 cover=parts['cover'], press_a5=parts['press_a5'], stamp=parts['stamp'],
                 numbering=parts['numbering'], addons=extras)
