@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QFileDialog, QF
 from .. import icons, ops, printjob, theme, updater
 from ..doc import PageSpec, PdfDocument, PdfError
 from ..paths import APP_TITLE, APP_VERSION
+from .images_dialog import ImagesDialog
 from .print_dialog import PrintDialog
 from .tools import ToolsPanel
 from .search import SearchWorker
@@ -346,6 +347,20 @@ class MainWindow(QWidget):
                 return
             self._insert_blank(self.viewer.current)
             self.toast.show_message('انضافت صفحة فارغة بعد الصفحة الحالية')
+        elif key in ('export_images', 'images_to_pdf'):
+            mode = 'build' if key == 'images_to_pdf' else 'export'
+            if mode == 'export' and self.document is None:
+                self.toast.show_message('افتح ملف أول')
+                return
+            dialog = ImagesDialog(self.document, mode=mode, current_page=self.viewer.current,
+                                  last_folder=self.settings.get('last_export') or '', parent=self)
+            dialog.exported.connect(lambda count, folder: (
+                self.settings.set('last_export', folder),
+                self.toast.show_message(f'انحفظت {count} صورة')))
+            dialog.built.connect(lambda target: (
+                self.settings.set('last_export', str(Path(target).parent)),
+                self.load_document(target)))
+            dialog.exec()
         elif key == 'organize':
             if self.document is None:
                 self.toast.show_message('افتح ملف أول')
