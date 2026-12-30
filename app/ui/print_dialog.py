@@ -174,6 +174,17 @@ class PrintDialog(QDialog):
         grid.setColumnStretch(2, 1)
         box.addLayout(grid)
 
+        box.addWidget(Divider())
+        box.addWidget(label('التشطيب', 'FieldLabel'))
+        finish_row = QHBoxLayout()
+        finish_row.setSpacing(14)
+        self.spiral = QCheckBox(f'سبايرول  +{printjob.ADDON_SPIRAL:,} د.ع')
+        self.press = QCheckBox(f'كبس  +{printjob.ADDON_PRESS:,} د.ع')
+        finish_row.addWidget(self.spiral)
+        finish_row.addWidget(self.press)
+        finish_row.addStretch(1)
+        box.addLayout(finish_row)
+
         options_row = QHBoxLayout()
         options_row.setSpacing(14)
         self.booklet = QCheckBox('كتيّب (A5 على A4، خياطة وسطية)')
@@ -222,7 +233,8 @@ class PrintDialog(QDialog):
                 ('printer', 'الطابعة'), ('paper', 'الورق'), ('duplex_mode', 'الوجهان'),
                 ('pages', 'الصفحات'), ('sides', 'الأوجه'), ('sheets', 'الأوراق (سعر)'),
                 ('paper_count', 'ورق فعلي'),
-                ('time', 'الوقت المتوقع')]):
+                ('time', 'الوقت المتوقع'), ('sheets_total', 'سعر الأوراق'),
+                ('spiral', 'سبايرول'), ('press', 'كبس')]):
             name = label(title, 'Meta')
             value = label('—', 'Num')
             value.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
@@ -327,6 +339,8 @@ class PrintDialog(QDialog):
         self.copies.valueChanged.connect(self._refresh)
         self.quality.currentIndexChanged.connect(self._refresh)
         self.booklet.toggled.connect(self._refresh)
+        self.spiral.toggled.connect(self._refresh)
+        self.press.toggled.connect(self._refresh)
         self.auto_rotate.toggled.connect(self._refresh)
         self.rate.valueChanged.connect(self._refresh)
 
@@ -373,7 +387,8 @@ class PrintDialog(QDialog):
         sides_key = self.sides.value() or 'single'
         duplex = sides_key != 'single'
         cost = printjob.estimate(len(pages), 1 if booklet else per, self.copies.value(),
-                                 self.rate.value(), duplex, booklet)
+                                 self.rate.value(), duplex, booklet,
+                                 spiral=self.spiral.isChecked(), press=self.press.isChecked())
         self.cost = cost
         sides = printjob.build_sides(pages, 1 if booklet else per, booklet)
         self._sides = sides
@@ -391,6 +406,9 @@ class PrintDialog(QDialog):
         seconds = max(4, int(len(sides) * self.copies.value() * 1.1))
         self.summary_rows['time'].setText(
             'أقل من دقيقة' if seconds < 60 else f'حوالي {max(1, round(seconds / 60))} دقيقة')
+        self.summary_rows['sheets_total'].setText(f'{cost.sheets_total:,}')
+        self.summary_rows['spiral'].setText(f'{cost.spiral:,}' if cost.spiral else '—')
+        self.summary_rows['press'].setText(f'{cost.press:,}' if cost.press else '—')
         self.total_label.setText(f'{cost.total:,}')
 
         error = ''
@@ -493,10 +511,13 @@ class PrintDialog(QDialog):
             'paper': self.paper_box.currentText(),
             'printer': self._printer_name(),
             'file': self.document.path,
+            'spiral': self.cost.spiral,
+            'press': self.cost.press,
         }
         self.sales.log(record['title'], record['pages'], record['sheets'], record['copies'],
                        record['unit_price'], record['total'], mode=record['mode'],
-                       paper=record['paper'], printer=record['printer'], file=record['file'])
+                       paper=record['paper'], printer=record['printer'], file=record['file'],
+                       spiral=record['spiral'], press=record['press'])
         self.printed.emit(record)
         self.accept()
 

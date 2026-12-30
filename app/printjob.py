@@ -16,6 +16,14 @@ from .doc import ARABIC_DIGITS
 
 PAPER_CHOICES = ['A4', 'A5', 'A3', 'Letter', 'Legal', 'B5', 'A6']
 
+# إضافات التشطيب: سعر ثابت يُضاف على سعر الأوراق.
+ADDON_SPIRAL = 1000        # سبايرول
+ADDON_PRESS = 500          # كبس
+# هل الإضافة تُحسب مرة لكل طلب أو مرة لكل نسخة؟ قرار صاحب المطبعة لم يصل بعد،
+# فالقاعدة بمكان واحد: بدّلها هنا فقط ولا تحسبها في أي مكان ثاني.
+#   'order' = مرة واحدة للطلب · 'copy' = لكل نسخة
+ADDON_MODE = 'order'
+
 # كثافة رسم الوجه قبل إرساله للطابعة. الطابعة عادة تعلن 1200 نقطة/إنش، ورسم
 # وجه A4 بهذي الكثافة يعني صورة بحجم ~550 ميجا للوجه الواحد — بطيء جداً على
 # شبّاك فيه زبون واقف. 300 نقطة/إنش حادّة للطباعة وأسرع بمرات.
@@ -151,9 +159,23 @@ class Cost:
     rate: int
     total: int
     duplex: bool
+    sheets_total: int = 0     # سعر الأوراق وحده
+    spiral: int = 0           # نصيب السبایرول
+    press: int = 0            # نصيب الكبس
+    addons: int = 0           # مجموع الإضافات
 
 
-def estimate(pages, pages_per_sheet=2, copies=1, rate=40, duplex=True, booklet=False):
+def addon_total(spiral=False, press=False, copies=1, mode=None):
+    """قيمة إضافات التشطيب حسب القاعدة المضبوطة في ADDON_MODE."""
+    rule = mode or ADDON_MODE
+    times = max(1, int(copies)) if rule == 'copy' else 1
+    spiral_part = (ADDON_SPIRAL if spiral else 0) * times
+    press_part = (ADDON_PRESS if press else 0) * times
+    return spiral_part, press_part, spiral_part + press_part
+
+
+def estimate(pages, pages_per_sheet=2, copies=1, rate=40, duplex=True, booklet=False,
+             spiral=False, press=False, addon_mode=None):
     """نفس حساب تطبيق المكتبة حرفياً: الوجهين ورقة تحمل صفحتين، والوجه الواحد صفحة.
 
     240 صفحة وجهين = 120 ورقة = 4,800 دينار على 40 — نفس الرقم اللي يطلع بالمكتبة.
@@ -168,8 +190,12 @@ def estimate(pages, pages_per_sheet=2, copies=1, rate=40, duplex=True, booklet=F
     sides = math.ceil(pages / per) if pages else 0
     charged = math.ceil(pages / 2) if both_sides else pages
     paper_sheets = math.ceil(sides / 2) if both_sides else sides
+    sheets_total = charged * copies * rate
+    spiral_part, press_part, extras = addon_total(spiral, press, copies, addon_mode)
     return Cost(pages=pages, sides=sides, charged=charged, paper_sheets=paper_sheets,
-                copies=copies, rate=rate, total=charged * copies * rate, duplex=both_sides)
+                copies=copies, rate=rate, total=sheets_total + extras, duplex=both_sides,
+                sheets_total=sheets_total, spiral=spiral_part, press=press_part,
+                addons=extras)
 
 
 # --------------------------------------------------------------- الرسم على الورق

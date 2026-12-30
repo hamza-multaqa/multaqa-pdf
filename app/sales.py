@@ -22,7 +22,9 @@ CREATE TABLE IF NOT EXISTS sales (
     total INTEGER NOT NULL,
     mode TEXT,
     paper TEXT,
-    printer TEXT
+    printer TEXT,
+    spiral INTEGER DEFAULT 0,
+    press INTEGER DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS sales_at ON sales(at);
 """
@@ -37,9 +39,18 @@ class SalesLog:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             with self._connect() as db:
                 db.executescript(SCHEMA)
+                self._upgrade(db)
         except sqlite3.Error as error:
             self.ok = False
             self.error = str(error)
+
+    @staticmethod
+    def _upgrade(db):
+        """قواعد قديمة ما فيها أعمدة الإضافات: نضيفها بدل ما نفقد السجل."""
+        columns = {row[1] for row in db.execute('PRAGMA table_info(sales)')}
+        for name in ('spiral', 'press'):
+            if name not in columns:
+                db.execute(f'ALTER TABLE sales ADD COLUMN {name} INTEGER DEFAULT 0')
 
     def _connect(self):
         connection = sqlite3.connect(str(self.path))
@@ -47,15 +58,17 @@ class SalesLog:
         return connection
 
     def log(self, title, pages, sheets, copies, unit_price, total, mode='', paper='',
-            printer='', file=''):
+            printer='', file='', spiral=0, press=0):
         """يسجل الطلب. يرجع رقم الصف، أو None إذا تعذر الحفظ."""
         try:
             with self._connect() as db:
                 cursor = db.execute(
                     'INSERT INTO sales (at, title, file, pages, sheets, copies, unit_price,'
-                    ' total, mode, paper, printer) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+                    ' total, mode, paper, printer, spiral, press)'
+                    ' VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
                     (datetime.now().isoformat(timespec='seconds'), title, file, int(pages),
-                     int(sheets), int(copies), int(unit_price), int(total), mode, paper, printer))
+                     int(sheets), int(copies), int(unit_price), int(total), mode, paper, printer,
+                     int(spiral), int(press)))
                 return cursor.lastrowid
         except sqlite3.Error:
             return None

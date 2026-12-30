@@ -103,3 +103,42 @@ class CostTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class AddOnsTest(unittest.TestCase):
+    """التشطيب: سبايرول 1,000 وكبس 500 فوق سعر الأوراق."""
+
+    def test_addons_add_on_top_of_sheets(self):
+        cost = printjob.estimate(240, 2, 1, 40, True, False, spiral=True, press=True)
+        self.assertEqual(cost.sheets_total, 4800)
+        self.assertEqual(cost.spiral, 1000)
+        self.assertEqual(cost.press, 500)
+        self.assertEqual(cost.total, 6300)
+
+    def test_no_addons_keeps_the_library_total(self):
+        cost = printjob.estimate(240, 2, 1, 40, True, False)
+        self.assertEqual(cost.total, 4800)
+        self.assertEqual(cost.addons, 0)
+
+    def test_spiral_only(self):
+        cost = printjob.estimate(5, 2, 1, 40, True, False, spiral=True)
+        self.assertEqual(cost.sheets_total, 120)
+        self.assertEqual(cost.total, 1120)
+
+    def test_press_only(self):
+        cost = printjob.estimate(5, 1, 1, 40, False, False, press=True)
+        self.assertEqual(cost.sheets_total, 200)
+        self.assertEqual(cost.total, 700)
+
+    def test_rule_is_one_setting_order_or_copy(self):
+        once = printjob.estimate(5, 2, 3, 40, True, False, True, True, addon_mode='order')
+        each = printjob.estimate(5, 2, 3, 40, True, False, True, True, addon_mode='copy')
+        self.assertEqual(once.addons, 1500)
+        self.assertEqual(each.addons, 4500)
+        self.assertEqual(once.total, 360 + 1500)
+        self.assertEqual(each.total, 360 + 4500)
+
+    def test_default_rule_comes_from_the_single_constant(self):
+        self.assertIn(printjob.ADDON_MODE, ('order', 'copy'))
+        cost = printjob.estimate(5, 2, 2, 40, True, False, True, True)
+        self.assertEqual(cost.addons, printjob.addon_total(True, True, 2)[2])
