@@ -16,6 +16,18 @@ from .doc import ARABIC_DIGITS
 
 PAPER_CHOICES = ['A4', 'A5', 'A3', 'Letter', 'Legal', 'B5', 'A6']
 
+# كثافة رسم الوجه قبل إرساله للطابعة. الطابعة عادة تعلن 1200 نقطة/إنش، ورسم
+# وجه A4 بهذي الكثافة يعني صورة بحجم ~550 ميجا للوجه الواحد — بطيء جداً على
+# شبّاك فيه زبون واقف. 300 نقطة/إنش حادّة للطباعة وأسرع بمرات.
+PRINT_DPI = 300
+
+
+def side_area(printer, dpi=PRINT_DPI):
+    """مقاس صورة الوجه بالبكسل بكثافة الطباعة المختارة (مو كثافة الطابعة)."""
+    rect = printer.pageLayout().paintRectPixels(printer.resolution())
+    factor = float(dpi) / max(1, printer.resolution())
+    return QSizeF(max(1.0, rect.width() * factor), max(1.0, rect.height() * factor))
+
 SIDES_LABELS = {
     'single': 'وجه واحد',
     'duplex_long': 'وجهين — قلب طويل',
@@ -168,7 +180,14 @@ def _page_image(document, index, cell_w, cell_h, auto_rotate=True, max_scale=4.0
     target_w, target_h = (height_pt, width_pt) if rotate else (width_pt, height_pt)
     scale = min(cell_w / max(1.0, target_w), cell_h / max(1.0, target_h))
     scale = max(0.2, min(max_scale, scale))
-    image = document.render(index, scale=scale)
+    try:
+        image = document.render(index, scale=scale)
+    except Exception:
+        # صفحة تعذّر رسمها (محتوى غريب، خط تالف، ذاكرة): نطبعها بيضاء ونكمل
+        width = max(1, int(round(target_w * scale)))
+        height = max(1, int(round(target_h * scale)))
+        image = QImage(width, height, QImage.Format.Format_ARGB32)
+        image.fill(0xFFFFFFFF)
     if rotate:
         image = image.transformed(QTransform().rotate(90))
     return image
@@ -276,7 +295,8 @@ class _SideImages:
         return len(self.sides)
 
     def __getitem__(self, index):
-        image = QImage(self.area.width(), self.area.height(), QImage.Format.Format_ARGB32)
+        image = QImage(max(1, int(self.area.width())), max(1, int(self.area.height())),
+                       QImage.Format.Format_ARGB32)
         image.fill(0xFFFFFFFF)
         painter = QPainter(image)
         try:
@@ -332,7 +352,7 @@ class PrintWorker(QThread):
             if not printer.isValid():
                 self.failed.emit('الطابعة مو جاهزة — تأكد إنها موصولة ومختارة.')
                 return
-            area = printer.pageLayout().paintRectPixels(printer.resolution())
+            area = side_area(printer)
             pages = _SideImages(self.document, self.sides, area, self.auto_rotate)
             progress = _Progress(self)
             self._progress = progress

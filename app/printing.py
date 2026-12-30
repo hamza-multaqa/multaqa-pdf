@@ -60,7 +60,10 @@ def send_pages(printer, pages, progress=None):
                 printer.newPage()
             image = data if isinstance(data, QImage) else QImage.fromData(data)
             if image.isNull():
-                continue
+                # وجه بلا صورة: نطلّع ورقة بيضاء بدل ما نبلع الصفحة — بلعها
+                # يزحزح ترتيب الأوجه على الوجهين ويخرّب الكتاب.
+                image = QImage(1, 1, QImage.Format.Format_ARGB32)
+                image.fill(0xFFFFFFFF)
             scale = min(area.width() / image.width(), area.height() / image.height())
             width, height = image.width() * scale, image.height() * scale
             painter.drawImage(QRectF(area.x() + (area.width() - width) / 2,

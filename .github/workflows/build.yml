@@ -48,6 +48,8 @@ jobs:
           if (-not (Test-Path $exe)) { throw 'the build did not produce dist/MultaqaPDF.exe' }
           if (-not (Test-Path 'RELEASE_NOTES.md')) { throw 'RELEASE_NOTES.md is missing' }
           $notes = (Get-Content -Raw -Encoding utf8 'RELEASE_NOTES.md').Trim()
+          # نص التحديث داخل البرنامج نص عادي: بلا نجوم ماركداون وبلا CR
+          $notesPlain = ($notes -replace '\*\*', '') -replace "`r`n", "`n"
           $sha = (Get-FileHash -Algorithm SHA256 -Path $exe).Hash.ToLower()
           $size = (Get-Item $exe).Length
           $manifest = [ordered]@{
@@ -55,7 +57,7 @@ jobs:
             url     = 'https://github.com/hamza-multaqa/multaqa-pdf/releases/latest/download/MultaqaPDF.exe'
             sha256  = $sha
             size    = $size
-            notes   = $notes
+            notes   = $notesPlain
           }
           $json = ($manifest | ConvertTo-Json) + "`n"
           [System.IO.File]::WriteAllText((Join-Path $PWD 'update.json'), $json, (New-Object System.Text.UTF8Encoding($false)))
