@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from app import word_to_pdf  # noqa: E402
+from app.doc import normalize  # noqa: E402
 
 
 def make_app():
@@ -68,8 +69,9 @@ class BuiltinEngineTest(unittest.TestCase):
             text = pdf[0].get_textpage().get_text_range()
         finally:
             pdf.close()
-        self.assertIn('الأعداد', text)
-        self.assertIn('المقلوب', text)
+        # ويندوز يستخرج الهمزة أحياناً بشكل مختلف، فالمقارنة على النص المطبَّع
+        self.assertIn(normalize('الأعداد'), normalize(text))
+        self.assertIn(normalize('المقلوب'), normalize(text))
 
     def test_missing_file_is_refused(self):
         with self.assertRaises(word_to_pdf.WordToPdfError):
