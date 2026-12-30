@@ -13,6 +13,7 @@ from .. import icons, ops, printjob, theme, updater
 from ..doc import PageSpec, PdfDocument, PdfError
 from ..paths import APP_TITLE, APP_VERSION
 from .images_dialog import ImagesDialog
+from .word_dialog import WordDialog
 from .print_dialog import PrintDialog
 from .tools import ToolsPanel
 from .search import SearchWorker
@@ -358,6 +359,12 @@ class MainWindow(QWidget):
                 self.settings.set('last_export', folder),
                 self.toast.show_message(f'انحفظت {count} صورة')))
             dialog.built.connect(lambda target: (
+                self.settings.set('last_export', str(Path(target).parent)),
+                self.load_document(target)))
+            dialog.exec()
+        elif key == 'word_to_pdf':
+            dialog = WordDialog(last_folder=self.settings.get('last_export') or '', parent=self)
+            dialog.converted.connect(lambda target: (
                 self.settings.set('last_export', str(Path(target).parent)),
                 self.load_document(target)))
             dialog.exec()

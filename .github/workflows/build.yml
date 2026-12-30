@@ -46,6 +46,8 @@ jobs:
           $version = $match.Groups[1].Value
           $exe = 'dist/MultaqaPDF.exe'
           if (-not (Test-Path $exe)) { throw 'the build did not produce dist/MultaqaPDF.exe' }
+          if (-not (Test-Path 'RELEASE_NOTES.md')) { throw 'RELEASE_NOTES.md is missing' }
+          $notes = (Get-Content -Raw -Encoding utf8 'RELEASE_NOTES.md').Trim()
           $sha = (Get-FileHash -Algorithm SHA256 -Path $exe).Hash.ToLower()
           $size = (Get-Item $exe).Length
           $manifest = [ordered]@{
@@ -53,7 +55,7 @@ jobs:
             url     = 'https://github.com/hamza-multaqa/multaqa-pdf/releases/latest/download/MultaqaPDF.exe'
             sha256  = $sha
             size    = $size
-            notes   = 'النسخة الأولى: عرض وتصفح وبحث وطباعة بسعر، مع تدوير وحذف وإدراج صفحات وحفظ نسخة.'
+            notes   = $notes
           }
           $json = ($manifest | ConvertTo-Json) + "`n"
           [System.IO.File]::WriteAllText((Join-Path $PWD 'update.json'), $json, (New-Object System.Text.UTF8Encoding($false)))
@@ -70,7 +72,7 @@ jobs:
           $tag = "v${{ steps.manifest.outputs.version }}"
           gh release view $tag *> $null
           if ($LASTEXITCODE -ne 0) {
-            gh release create $tag --title "Multaqa PDF ${{ steps.manifest.outputs.version }}" --notes "النسخة الأولى من قارئ الملتقى" --latest
+            gh release create $tag --title "Multaqa PDF ${{ steps.manifest.outputs.version }}" --notes-file RELEASE_NOTES.md --latest
             if ($LASTEXITCODE -ne 0) { Write-Host "release $tag already exists, uploading to it" }
           }
           gh release upload $tag dist/MultaqaPDF.exe update.json --clobber
