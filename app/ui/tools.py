@@ -84,7 +84,7 @@ TOOLS = [
     ('export_images', 'تصدير صور', 'image', '#E0A93C', True),
     ('images_to_pdf', 'صور إلى PDF', 'doc_add', '#5B8DEF', True),
     ('word_to_pdf', 'وورد إلى PDF', 'word', '#9B6BD8', True),
-    ('edit_text', 'تعديل النص', 'edit', '#E0629A', False),
+    ('edit_text', 'تعديل النص', 'edit', '#E0629A', True),
     ('protect', 'حماية / حجب', 'shield', '#D8574F', False),
 ]
 

@@ -1,0 +1,303 @@
+# -*- coding: utf-8 -*-
+"""نافذة تعديل النص: ترسم صندوقاً فوق النص القديم، تكتب البديل، وينحفظ بالملف."""
+from PySide6.QtCore import QPoint, QRect, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QPainter, QPen, QPixmap
+from PySide6.QtWidgets import (QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
+                               QPushButton, QSpinBox, QVBoxLayout, QWidget)
+
+from .. import icons, text_edit, theme
+from .widgets import Divider, Segmented, label
+
+
+class PageCanvas(QWidget):
+    """صفحة معروضة بمقاسها، يرسم فوقها المستخدم مستطيلاً."""
+
+    picked = Signal(object)          # QRectF بالنقاط (من فوق لليسار)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setMinimumSize(360, 420)
+        self.setCursor(Qt.CrossCursor)
+        self.image = None
+        self.width_pt = 595.0
+        self.height_pt = 842.0
+        self.selection = None
+        self._start = None
+        self._origin = QPoint(0, 0)
+        self._size = QSize(1, 1)
+
+    def set_page(self, image, width_pt, height_pt):
+        self.image = image
+        self.width_pt = max(1.0, float(width_pt))
+        self.height_pt = max(1.0, float(height_pt))
+        self.selection = None
+        self.update()
+
+    def _fit(self):
+        """مستطيل الصفحة داخل الودجة مع الحفاظ على النسبة."""
+        margin = 12
+        available_w = max(1, self.width() - margin * 2)
+        available_h = max(1, self.height() - margin * 2)
+        scale = min(available_w / self.width_pt, available_h / self.height_pt)
+        width = int(self.width_pt * scale)
+        height = int(self.height_pt * scale)
+        left = (self.width() - width) // 2
+        top = (self.height() - height) // 2
+        return QRect(left, top, width, height)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.fillRect(self.rect(), QColor(theme.BG))
+        area = self._fit()
+        self._origin = area.topLeft()
+        self._size = area.size()
+        if self.image is None:
+            painter.setPen(QColor(theme.DIM))
+            painter.drawText(area, Qt.AlignCenter, '…')
+            return
+        painter.drawImage(area, self.image)
+        painter.setPen(QPen(QColor(0, 0, 0, 90)))
+        painter.drawRect(area)
+        if self.selection is not None:
+            scale = area.width() / self.width_pt
+            box = QRectF(area.x() + self.selection.x() * scale,
+                         area.y() + self.selection.y() * scale,
+                         self.selection.width() * scale,
+                         self.selection.height() * scale)
+            painter.setPen(QPen(QColor(theme.GOLD), 2, Qt.DashLine))
+            painter.fillRect(box, QColor(243, 193, 94, 45))
+            painter.drawRect(box)
+
+    def _to_points(self, position):
+        if not self._size.width() or not self._size.height():
+            return QPoint(0, 0)
+        x = (position.x() - self._origin.x()) * self.width_pt / self._size.width()
+        y = (position.y() - self._origin.y()) * self.height_pt / self._size.height()
+        return QPoint(int(max(0, min(self.width_pt, x))), int(max(0, min(self.height_pt, y))))
+
+    def mousePressEvent(self, event):
+        if event.button() != Qt.LeftButton:
+            return
+        self._start = self._to_points(event.position().toPoint())
+        self.selection = None
+        self.update()
+
+    def mouseMoveEvent(self, event):
+        if self._start is None:
+            return
+        now = self._to_points(event.position().toPoint())
+        self.selection = QRectF(min(self._start.x(), now.x()), min(self._start.y(), now.y()),
+                                abs(now.x() - self._start.x()), abs(now.y() - self._start.y()))
+        self.update()
+
+    def mouseReleaseEvent(self, event):
+        if self._start is None:
+            return
+        self._start = None
+        if self.selection is not None and self.selection.width() > 6 and self.selection.height() > 5:
+            self.picked.emit(self.selection)
+        self.update()
+
+    def clear_selection(self):
+        self.selection = None
+        self.update()
+
+
+class TextDialog(QDialog):
+    """تعديل نص صفحة: صندوق + نص بديل، والنتيجة تُحفظ مع الملف."""
+
+    edited = Signal()
+
+    def __init__(self, document, current_page=0, parent=None):
+        super().__init__(parent)
+        self.document = document
+        self.page = max(0, min(document.page_count() - 1, current_page))
+        self.selection = None
+        self.setWindowTitle('تعديل النص')
+        self.setLayoutDirection(Qt.RightToLeft)
+        self.setMinimumSize(1000, 720)
+        self.setStyleSheet(theme.sheet())
+
+        root = QVBoxLayout(self)
+        root.setContentsMargins(18, 16, 18, 16)
+        root.setSpacing(12)
+        root.addLayout(self._header())
+        row = QHBoxLayout()
+        row.setSpacing(12)
+        row.addWidget(self._canvas_panel(), 1)
+        row.addWidget(self._side_panel())
+        root.addLayout(row, 1)
+        self._render_page()
+
+    # ---------------------------------------------------------------- الهيكل
+    def _header(self):
+        row = QHBoxLayout()
+        row.setSpacing(10)
+        badge = QLabel()
+        badge.setFixedSize(34, 34)
+        badge.setAlignment(Qt.AlignCenter)
+        badge.setPixmap(icons.pixmap('edit', 18, theme.GOLD))
+        badge.setStyleSheet(f'background: {theme.ACCENT}; border-radius: 11px;')
+        row.addWidget(badge)
+        titles = QVBoxLayout()
+        titles.setSpacing(1)
+        titles.addWidget(label('تعديل النص', 'H1'))
+        self.subtitle = label(self.document.title(), 'Meta')
+        titles.addWidget(self.subtitle)
+        row.addLayout(titles)
+        row.addStretch(1)
+
+        self.page_label = label('', 'Num')
+        row.addWidget(self.page_label)
+        previous = QPushButton('السابقة')
+        previous.setObjectName('Ghost')
+        previous.clicked.connect(lambda: self._step(-1))
+        row.addWidget(previous)
+        following = QPushButton('التالية')
+        following.setObjectName('Ghost')
+        following.clicked.connect(lambda: self._step(1))
+        row.addWidget(following)
+        close = QPushButton('إغلاق')
+        close.setObjectName('Ghost')
+        close.clicked.connect(self.accept)
+        row.addWidget(close)
+        return row
+
+    def _canvas_panel(self):
+        panel = QFrame()
+        panel.setObjectName('Panel')
+        box = QVBoxLayout(panel)
+        box.setContentsMargins(10, 10, 10, 10)
+        box.setSpacing(8)
+        self.canvas = PageCanvas()
+        self.canvas.picked.connect(self._picked)
+        box.addWidget(self.canvas, 1)
+        box.addWidget(label('اسحب مستطيلاً فوق النص القديم، بعدين اكتب البديل', 'Meta'))
+        return panel
+
+    def _side_panel(self):
+        panel = QFrame()
+        panel.setObjectName('Panel')
+        panel.setFixedWidth(330)
+        box = QVBoxLayout(panel)
+        box.setContentsMargins(16, 14, 16, 14)
+        box.setSpacing(10)
+        box.addWidget(label('النص الجديد', 'Section'))
+
+        box.addWidget(label('النص', 'FieldLabel'))
+        self.text = QLineEdit()
+        self.text.setPlaceholderText('اكتب النص اللي يحل محل القديم')
+        self.text.setMinimumHeight(34)
+        self.text.textChanged.connect(self._refresh)
+        box.addWidget(self.text)
+
+        size_row = QHBoxLayout()
+        size_row.setSpacing(8)
+        size_row.addWidget(label('حجم الخط', 'FieldLabel'))
+        self.size = QSpinBox()
+        self.size.setRange(5, 200)
+        self.size.setValue(12)
+        self.size.setSuffix(' نقطة')
+        size_row.addWidget(self.size)
+        size_row.addStretch(1)
+        box.addLayout(size_row)
+
+        box.addWidget(label('المحاذاة', 'FieldLabel'))
+        self.align = Segmented(text_edit.ALIGNMENTS, 'right')
+        box.addWidget(self.align)
+
+        box.addWidget(Divider())
+        self.info = label('ما فيه تحديد بعد.', 'Meta', wrap=True)
+        box.addWidget(self.info)
+        box.addStretch(1)
+
+        self.apply_button = QPushButton('تطبيق على الصفحة')
+        self.apply_button.setObjectName('Primary')
+        self.apply_button.setIcon(icons.icon('save', 18, '#FFF3E6'))
+        self.apply_button.setIconSize(QSize(18, 18))
+        self.apply_button.setMinimumHeight(44)
+        self.apply_button.setEnabled(False)
+        self.apply_button.clicked.connect(self._apply)
+        box.addWidget(self.apply_button)
+
+        self.undo_button = QPushButton('تراجع عن آخر تعديل')
+        self.undo_button.setObjectName('Ghost')
+        self.undo_button.setMinimumHeight(36)
+        self.undo_button.clicked.connect(self._undo)
+        box.addWidget(self.undo_button)
+
+        done = QPushButton('تم')
+        done.setObjectName('Ghost')
+        done.setMinimumHeight(36)
+        done.clicked.connect(self.accept)
+        box.addWidget(done)
+        return panel
+
+    # ----------------------------------------------------------------- العمل
+    def _edits(self):
+        return self.document.plan.specs[self.page].edits
+
+    def _render_page(self):
+        width_pt, height_pt = self.document.size(self.page)
+        target_width = max(320, self.canvas.width() - 24)
+        scale = max(0.4, min(3.0, target_width / max(1.0, width_pt)))
+        try:
+            image = self.document.render(self.page, scale=scale)
+        except Exception:
+            image = None
+        self.canvas.set_page(image, width_pt, height_pt)
+        self.page_label.setText(f'صفحة {self.page + 1} من {self.document.page_count()}')
+        self.undo_button.setEnabled(bool(self._edits()) or self.document.plan.can_undo())
+        self._refresh()
+
+    def _step(self, delta):
+        target = self.page + delta
+        if 0 <= target < self.document.page_count():
+            self.page = target
+            self.selection = None
+            self.canvas.clear_selection()
+            self._render_page()
+
+    def _picked(self, rect):
+        self.selection = rect
+        self.size.setValue(int(max(6, round(rect.height() * 0.62))))
+        self._refresh()
+
+    def _refresh(self):
+        if self.selection is None:
+            self.info.setText('ما فيه تحديد بعد — اسحب مستطيلاً فوق النص القديم.')
+        else:
+            count = len(self._edits())
+            self.info.setText(f'الصندوق: {round(self.selection.width())}×{round(self.selection.height())} نقطة'
+                              f' · تعديلات هذي الصفحة: {count}')
+        self.apply_button.setEnabled(bool(self.selection) and bool(self.text.text().strip()))
+
+    def _apply(self):
+        if self.selection is None or not self.text.text().strip():
+            return
+        spec = self.document.plan.specs[self.page]
+        if spec.rotation % 360:
+            QMessageBox.warning(self, 'تعديل النص',
+                                'هذي الصفحة مدوّرة — رجّع دورانها أولاً، بعدين عدّل نصها.')
+            return
+        self.document.plan.snapshot('تعديل نص')
+        edit = text_edit.make_edit(self.selection.x(), self.selection.y(),
+                                   self.selection.width(), self.selection.height(),
+                                   self.text.text().strip(), size=self.size.value(),
+                                   align=self.align.value() or 'right')
+        spec.edits.append(edit)
+        self.text.clear()
+        self.selection = None
+        self.canvas.clear_selection()
+        self.edited.emit()
+        self._render_page()
+
+    def _undo(self):
+        if self._edits():
+            self.document.plan.snapshot('تراجع عن تعديل نص')
+            self._edits().pop()
+            self.edited.emit()
+            self._render_page()
+        elif self.document.plan.undo():
+            self.edited.emit()
+            self._render_page()

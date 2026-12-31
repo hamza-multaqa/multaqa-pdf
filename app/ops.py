@@ -5,7 +5,11 @@
 """
 from pathlib import Path
 
+import tempfile
+
 from pypdf import PdfReader, PdfWriter
+
+from . import text_edit
 
 
 class OpError(Exception):
@@ -13,19 +17,37 @@ class OpError(Exception):
 
 
 def save_plan(document, target):
-    """يكتب خطة العرض الحالية إلى ملف جديد (نفس الترتيب والدوران)."""
+    """يكتب خطة العرض الحالية إلى ملف جديد (الترتيب والدوران وتعديلات النص)."""
     reader = PdfReader(document.path)
     writer = PdfWriter()
-    for spec in document.plan.specs:
-        if spec.source is None:
-            width, height = spec.blank
-            writer.add_blank_page(width=width, height=height)
-            continue
-        page = reader.pages[spec.source]
-        writer.add_page(page)
-        if spec.rotation:
-            base = int(page.get('/Rotate', 0) or 0)
-            writer.pages[-1].rotate((base + spec.rotation) % 360 - base)
+    folder = tempfile.mkdtemp(prefix='multaqa-edits-')
+    try:
+        for spec in document.plan.specs:
+            if spec.source is None:
+                width, height = spec.blank
+                writer.add_blank_page(width=width, height=height)
+                continue
+            page = reader.pages[spec.source]
+            writer.add_page(page)
+            if spec.edits:
+                box = page.mediabox
+                overlay_path = f'{folder}/overlay-{spec.source}-{len(writer.pages)}.pdf'
+                text_edit.build_overlay(float(box.width), float(box.height),
+                                        spec.edits, overlay_path)
+                writer.pages[-1].merge_page(PdfReader(overlay_path).pages[0])
+            if spec.rotation:
+                base = int(page.get('/Rotate', 0) or 0)
+                writer.pages[-1].rotate((base + spec.rotation) % 360 - base)
+    finally:
+        for leftover in Path(folder).glob('*'):
+            try:
+                leftover.unlink()
+            except OSError:
+                pass
+        try:
+            Path(folder).rmdir()
+        except OSError:
+            pass
     target = Path(target)
     with open(target, 'wb') as handle:
         writer.write(handle)

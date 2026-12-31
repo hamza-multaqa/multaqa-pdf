@@ -66,6 +66,11 @@ class PageView(QAbstractScrollArea):
         self._active_hit = (page, order) if page is not None else None
         self.viewport().update()
 
+    def invalidate(self):
+        """يتجاهل الصور المحفوظة ويعيد رسم الصفحات (بعد تعديل نص مثلاً)."""
+        self._cache.clear()
+        self.viewport().update()
+
     def page_image(self, index):
         entry = self._cache.get(index)
         if entry is None:

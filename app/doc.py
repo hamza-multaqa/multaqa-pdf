@@ -8,10 +8,10 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from PySide6.QtCore import QRectF
+from PySide6.QtCore import QRectF, Qt
 
 import pypdfium2 as pdfium
-from PySide6.QtGui import QImage, QTransform
+from PySide6.QtGui import QColor, QFont, QImage, QPainter, QTransform
 
 ARABIC_DIGITS = str.maketrans('٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹', '01234567890123456789')
 DIACRITICS = re.compile('[\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed]')
@@ -59,13 +59,15 @@ def normalize_mapped(text):
 
 @dataclass
 class PageSpec:
-    """صفحة في خطة العرض: مصدرها (None = صفحة فارغة) ودورانها الإضافي."""
+    """صفحة في خطة العرض: مصدرها (None = صفحة فارغة)، دورانها، وتعديلات نصها."""
     source: int | None
     rotation: int = 0
     blank: tuple = (595.0, 842.0)
+    edits: list = field(default_factory=list)
 
     def copy(self):
-        return PageSpec(self.source, self.rotation, self.blank)
+        return PageSpec(self.source, self.rotation, self.blank,
+                        [dict(edit) for edit in self.edits])
 
 
 @dataclass
@@ -101,7 +103,8 @@ class PagePlan:
 
     def changed(self):
         return bool(self.history) or any(
-            spec.source != index or spec.rotation for index, spec in enumerate(self.specs))
+            spec.source != index or spec.rotation or spec.edits
+            for index, spec in enumerate(self.specs))
 
 
 class PdfDocument:
@@ -183,7 +186,10 @@ class PdfDocument:
             image = QImage(bytes(buffer), bitmap.width, bitmap.height,
                            bitmap.stride, QImage.Format.Format_BGR888)
             # نسخة مستقلة: مخزن pdfium يتحرر بعد إغلاق الصفحة
-            return image.copy()
+            image = image.copy()
+            if spec.edits:
+                _paint_edits(image, spec.edits, scale)
+            return image
         finally:
             page.close()
 
@@ -243,6 +249,46 @@ class PdfDocument:
                 break
         return [hit for hit in hits if hit]
 
+    def lines(self, index, tolerance=4.0):
+        """سطور النص بمواضعها على الصفحة المعروضة (نقاط، من فوق لليسار)."""
+        spec = self.plan.specs[index]
+        if spec.source is None:
+            return []
+        text = self.text(index)
+        if not text:
+            return []
+        textpage = self._textpage(spec.source)
+        rows = {}
+        for position, char in enumerate(text):
+            if char in '\r\n':
+                continue
+            try:
+                left, bottom, right, top = textpage.get_charbox(position)
+            except Exception:
+                continue
+            if right <= left or top <= bottom:
+                continue
+            key = round((top + bottom) / 2 / tolerance)
+            rows.setdefault(key, []).append((position, left, bottom, right, top, char))
+        out = []
+        for key in sorted(rows, reverse=True):
+            chars = rows[key]
+            # النص بترتيبه المنطقي (زي ما انكتب)، والمربع من صناديق الحروف
+            line = ''.join(char for _, *_, char in sorted(chars, key=lambda item: item[0])).strip()
+            if not line:
+                continue
+            left = min(item[1] for item in chars)
+            right = max(item[3] for item in chars)
+            bottom = min(item[2] for item in chars)
+            top = max(item[4] for item in chars)
+            box = self.display_box(index, (left, bottom, right, top))
+            if box is None:
+                continue
+            out.append({'text': line,
+                        'x': box.x(), 'y': box.y(), 'w': box.width(), 'h': box.height(),
+                        'size': max(5.0, (top - bottom) * 0.92)})
+        return out
+
     def display_box(self, index, box):
         """مستطيل من pdfium (يسار، تحت، يمين، فوق) إلى مستطيل الشاشة (فوق-يسار)."""
         left, bottom, right, top = box
@@ -266,6 +312,26 @@ class PdfDocument:
             if progress is not None:
                 progress(index + 1, len(self.plan))
         return results
+
+
+def _paint_edits(image, edits, scale=1.0):
+    """يرسم تعديلات النص فوق صورة الصفحة (إحداثيات العرض، نقاط)."""
+    painter = QPainter(image)
+    try:
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        painter.setRenderHint(QPainter.TextAntialiasing, True)
+        for edit in edits:
+            rect = QRectF(edit['x'] * scale, edit['y'] * scale,
+                          edit['w'] * scale, edit['h'] * scale)
+            painter.fillRect(rect, QColor(edit.get('background') or '#FFFFFF'))
+            font = QFont(edit.get('family') or 'Tajawal')
+            font.setPixelSize(max(1, int(round(edit['size'] * scale))))
+            painter.setFont(font)
+            painter.setPen(QColor(edit.get('colour') or '#000000'))
+            painter.drawText(rect, Qt.AlignRight | Qt.AlignVCenter | Qt.TextDontClip,
+                             edit.get('text', ''))
+    finally:
+        painter.end()
 
 
 def display_transform(rotation, width, height):

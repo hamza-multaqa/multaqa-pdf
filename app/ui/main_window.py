@@ -14,6 +14,7 @@ from ..doc import PageSpec, PdfDocument, PdfError
 from ..paths import APP_TITLE, APP_VERSION
 from .images_dialog import ImagesDialog
 from .word_dialog import WordDialog
+from .text_dialog import TextDialog
 from .print_dialog import PrintDialog
 from .tools import ToolsPanel
 from .search import SearchWorker
@@ -368,11 +369,28 @@ class MainWindow(QWidget):
                 self.settings.set('last_export', str(Path(target).parent)),
                 self.load_document(target)))
             dialog.exec()
+        elif key == 'edit_text':
+            if self.document is None:
+                self.toast.show_message('افتح ملف أول')
+                return
+            dialog = TextDialog(self.document, current_page=self.viewer.current, parent=self)
+            dialog.edited.connect(self._after_text_edit)
+            dialog.exec()
+            self._after_text_edit()
         elif key == 'organize':
             if self.document is None:
                 self.toast.show_message('افتح ملف أول')
                 return
             self._organize_menu()
+
+    def _after_text_edit(self):
+        """بعد تعديل النص: نعيد رسم الصفحة والصور المصغّرة ونعلّم الملف معدّلاً."""
+        self.viewer.invalidate()
+        try:
+            self.thumbs.set_document(self.document.page_count())
+        except Exception:
+            pass
+        self._update_header()
 
     def _organize_menu(self):
         menu = QMenu(self)
