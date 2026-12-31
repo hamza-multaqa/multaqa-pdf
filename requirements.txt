@@ -2,6 +2,7 @@ PySide6-Essentials>=6.6
 pypdfium2>=4.30
 pypdf>=4.0
 mammoth>=1.8
+cryptography>=42
 comtypes>=1.2; sys_platform == 'win32'
 truststore>=0.9
 python-docx>=1.1

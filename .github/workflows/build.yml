@@ -34,6 +34,7 @@ jobs:
           pyinstaller --noconfirm --clean --windowed --onefile --noupx
           --name MultaqaPDF --icon "assets/icon.ico"
           --add-data "assets;assets" --collect-all pypdfium2 --collect-all truststore
+          --collect-all cryptography --hidden-import pypdf --hidden-import mammoth
           main.py
 
       - name: Write update.json

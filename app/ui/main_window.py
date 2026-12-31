@@ -15,6 +15,7 @@ from ..paths import APP_TITLE, APP_VERSION
 from .images_dialog import ImagesDialog
 from .word_dialog import WordDialog
 from .text_dialog import TextDialog
+from .protect_dialog import ProtectDialog
 from .print_dialog import PrintDialog
 from .tools import ToolsPanel
 from .search import SearchWorker
@@ -377,6 +378,16 @@ class MainWindow(QWidget):
             dialog.edited.connect(self._after_text_edit)
             dialog.exec()
             self._after_text_edit()
+        elif key == 'protect':
+            if self.document is None:
+                self.toast.show_message('افتح ملف أول')
+                return
+            dialog = ProtectDialog(self.document,
+                                   last_folder=self.settings.get('last_export') or '', parent=self)
+            dialog.saved.connect(lambda target: (
+                self.settings.set('last_export', str(Path(target).parent)),
+                self.load_document(target)))
+            dialog.exec()
         elif key == 'organize':
             if self.document is None:
                 self.toast.show_message('افتح ملف أول')
