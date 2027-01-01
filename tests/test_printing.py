@@ -245,3 +245,42 @@ class ColourDetectionTest(unittest.TestCase):
             self.assertFalse(printjob.page_has_colour(document, 0))
         finally:
             document.close()
+
+
+class OwnerSheetRuleTest(unittest.TestCase):
+    """قاعدة صاحب المطبعة: 100 صفحة = 50 ورقة = 2,000، والوجهان ما ينقصون السعر.
+
+    الأرقام الأربعة هذي طلبها بنفسه كإثبات.
+    """
+
+    def test_100_pages_two_up_duplex(self):
+        cost = printjob.estimate(100, 2, 1, 40, duplex=True)
+        self.assertEqual(cost.charged, 50)
+        self.assertEqual(cost.total, 2000)
+
+    def test_100_pages_two_up_single_sided(self):
+        cost = printjob.estimate(100, 2, 1, 40, duplex=False)
+        self.assertEqual(cost.charged, 50)
+        self.assertEqual(cost.total, 2000)
+
+    def test_100_pages_one_per_sheet_duplex(self):
+        cost = printjob.estimate(100, 1, 1, 40, duplex=True)
+        self.assertEqual(cost.charged, 50)
+        self.assertEqual(cost.total, 2000)
+
+    def test_100_pages_one_per_sheet_single_sided(self):
+        cost = printjob.estimate(100, 1, 1, 40, duplex=False)
+        self.assertEqual(cost.charged, 100)
+        self.assertEqual(cost.total, 4000)
+
+    def test_two_up_single_sided_is_not_double_charged(self):
+        # 2-up على وجه واحد: 50 ورقة، مو 100 — هذا اللي كان يغلّط السعر
+        cost = printjob.estimate(100, 2, 1, 40, duplex=False)
+        self.assertEqual(cost.sides, 50)
+        self.assertEqual(cost.charged, 50)
+
+    def test_no_double_division(self):
+        # 200 صفحة: 100 ورقة، مو 50
+        cost = printjob.estimate(200, 2, 1, 40, duplex=True)
+        self.assertEqual(cost.charged, 100)
+        self.assertEqual(cost.total, 4000)

@@ -240,8 +240,12 @@ def estimate(pages, pages_per_sheet=2, copies=1, rate=40, duplex=True, booklet=F
     both_sides = bool(duplex or booklet)
     per = max(1, int(pages_per_sheet))
     sides = math.ceil(pages / per) if pages else 0
-    charged = math.ceil(pages / 2) if both_sides else pages
-    paper_sheets = math.ceil(sides / 2) if both_sides else sides
+    # قاعدة صاحب المطبعة: الصفحتان على الورقة تُحسبان مرة واحدة فقط.
+    # الورقة تحمل صفحتين إذا كان الطباعة على الوجهين أو كان الإعداد صفحتين
+    # بالورقة — وما تنقسم مرتين أبداً، والوجهان ما ينقصان السعر.
+    divisor = max(per, 2 if both_sides else 1)
+    charged = math.ceil(pages / divisor) if pages else 0
+    paper_sheets = math.ceil(charged / 2) if both_sides else charged
     unit_rate = int(colour_rate) if ink == 'colour' else int(rate)
     sheets_total = charged * copies * unit_rate
     chosen = dict(services or {})

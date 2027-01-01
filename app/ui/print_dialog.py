@@ -264,7 +264,7 @@ class PrintDialog(QDialog):
         for row, (key, title) in enumerate([
                 ('ink', 'نوع الحبر'), ('pages', 'الصفحات المختارة'),
                 ('sides', 'الأوجه المستخرجة'),
-                ('paper_count', 'الورق الفعلي بالدرج'), ('sheets_total', 'تكلفة الطباعة'),
+                ('charged', 'الأوراق المحسوبة'),
                 ('spiral', 'تغليف حلزوني'), ('cover', 'غلاف'), ('press_a5', 'كبس A5'),
                 ('press', 'كبس حراري أو دبوس'), ('stamp', 'ختم'), ('numbering', 'ترقيم')]):
             name = label(title, 'Meta')
@@ -445,8 +445,7 @@ class PrintDialog(QDialog):
             'ملون' if cost.ink == 'colour' else 'أسود')
         self.summary_rows['pages'].setText(f'{len(pages)} من {self.document.page_count()}')
         self.summary_rows['sides'].setText(f'{cost.sides} وجه')
-        self.summary_rows['paper_count'].setText(f'{cost.paper_sheets} ورقة')
-        self.summary_rows['sheets_total'].setText(f'{cost.sheets_total:,} د.ع')
+        self.summary_rows['charged'].setText(f'{cost.charged} ورقة × {cost.unit_rate:,} = {cost.sheets_total:,} د.ع')
         for key in ('spiral', 'cover', 'press_a5', 'press', 'stamp', 'numbering'):
             chosen = self.service_boxes[key].isChecked()
             row_name, row_value = self._service_row_widgets[key]
