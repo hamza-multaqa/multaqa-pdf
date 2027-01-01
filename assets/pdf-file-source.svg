@@ -1,0 +1,393 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="2048" height="2048" fill="none">
+  <defs>
+    <!-- Soft outer shadows -->
+    <filter id="shadowBack" x="-20%" y="-20%" width="150%" height="150%">
+      <feDropShadow dx="10" dy="18" stdDeviation="20" flood-color="#2a0a11" flood-opacity="0.22"/>
+    </filter>
+    <filter id="shadowFront" x="-20%" y="-20%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="20" stdDeviation="22" flood-color="#24070e" flood-opacity="0.34"/>
+    </filter>
+    <filter id="shadowBadge" x="-25%" y="-25%" width="160%" height="165%">
+      <feDropShadow dx="6" dy="16" stdDeviation="16" flood-color="#1e0409" flood-opacity="0.52"/>
+    </filter>
+    <filter id="shadowFold" x="-30%" y="-30%" width="170%" height="170%">
+      <feDropShadow dx="-6" dy="10" stdDeviation="9" flood-color="#1c050a" flood-opacity="0.58"/>
+    </filter>
+    <filter id="shadowText" x="-15%" y="-15%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#2a050c" flood-opacity="0.42"/>
+    </filter>
+    <filter id="glowSoft" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="5"/>
+    </filter>
+    <filter id="glowTiny" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="2.2"/>
+    </filter>
+    <filter id="lineInset" x="-5%" y="-40%" width="110%" height="180%">
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.2" flood-color="#2c070f" flood-opacity="0.55"/>
+    </filter>
+
+    <!-- Sheet body gradients -->
+    <linearGradient id="backSheetGrad" x1="220" y1="70" x2="625" y2="660" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8c4251"/>
+      <stop offset="40%" stop-color="#6e2937"/>
+      <stop offset="100%" stop-color="#481420"/>
+    </linearGradient>
+
+    <linearGradient id="frontSheetGrad" x1="185" y1="110" x2="585" y2="700" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#a25363"/>
+      <stop offset="22%" stop-color="#8c3b4c"/>
+      <stop offset="60%" stop-color="#6d2333"/>
+      <stop offset="100%" stop-color="#4a131f"/>
+    </linearGradient>
+
+    <!-- Glossy diagonal sheen over front sheet -->
+    <linearGradient id="sheetSheen" x1="180" y1="100" x2="500" y2="520" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.18"/>
+      <stop offset="35%" stop-color="#f7c8c0" stop-opacity="0.06"/>
+      <stop offset="70%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Metallic rose-gold sheet rims -->
+    <linearGradient id="frontRimGrad" x1="185" y1="115" x2="585" y2="695" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f6cfc4"/>
+      <stop offset="18%" stop-color="#dca296"/>
+      <stop offset="48%" stop-color="#a1595e"/>
+      <stop offset="78%" stop-color="#6e2e37"/>
+      <stop offset="92%" stop-color="#d89d90"/>
+      <stop offset="100%" stop-color="#f2c4b8"/>
+    </linearGradient>
+
+    <linearGradient id="backRimGrad" x1="223" y1="75" x2="625" y2="655" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f0c5b8"/>
+      <stop offset="25%" stop-color="#c68981"/>
+      <stop offset="60%" stop-color="#87424c"/>
+      <stop offset="100%" stop-color="#5d232d"/>
+    </linearGradient>
+
+    <!-- Gold curled corner gradients -->
+    <linearGradient id="goldFoldFront" x1="478" y1="215" x2="582" y2="122" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7c4b28"/>
+      <stop offset="18%" stop-color="#c89558"/>
+      <stop offset="38%" stop-color="#f6dfa8"/>
+      <stop offset="50%" stop-color="#fff9e6"/>
+      <stop offset="66%" stop-color="#e7be7c"/>
+      <stop offset="86%" stop-color="#a66c3a"/>
+      <stop offset="100%" stop-color="#6d3c1e"/>
+    </linearGradient>
+
+    <linearGradient id="goldFoldBack" x1="516" y1="175" x2="620" y2="82" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6e3f20"/>
+      <stop offset="22%" stop-color="#bd894e"/>
+      <stop offset="44%" stop-color="#f5dc9e"/>
+      <stop offset="56%" stop-color="#fff6db"/>
+      <stop offset="76%" stop-color="#c99352"/>
+      <stop offset="100%" stop-color="#68381b"/>
+    </linearGradient>
+
+    <linearGradient id="goldEdgeHighlight" x1="478" y1="115" x2="585" y2="222" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fff3ce" stop-opacity="0.95"/>
+      <stop offset="50%" stop-color="#d49e60" stop-opacity="0.8"/>
+      <stop offset="100%" stop-color="#6b3b1e" stop-opacity="0.9"/>
+    </linearGradient>
+
+    <!-- Content bar gradient (rose-gold muted blush) -->
+    <linearGradient id="barGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#edd0c8"/>
+      <stop offset="35%" stop-color="#d29f97"/>
+      <stop offset="100%" stop-color="#a66f6c"/>
+    </linearGradient>
+
+    <!-- Badge face & metallic rim gradients -->
+    <linearGradient id="badgeRimGrad" x1="118" y1="395" x2="432" y2="578" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f2c4b8"/>
+      <stop offset="18%" stop-color="#d99a8e"/>
+      <stop offset="45%" stop-color="#8b424c"/>
+      <stop offset="70%" stop-color="#c58179"/>
+      <stop offset="86%" stop-color="#fae0d4"/>
+      <stop offset="100%" stop-color="#c78379"/>
+    </linearGradient>
+
+    <linearGradient id="badgeBodyGrad" x1="125" y1="402" x2="425" y2="570" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#a85666"/>
+      <stop offset="28%" stop-color="#862e40"/>
+      <stop offset="70%" stop-color="#611928"/>
+      <stop offset="100%" stop-color="#47101c"/>
+    </linearGradient>
+
+    <linearGradient id="badgeGlossGrad" x1="275" y1="404" x2="275" y2="495" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.26"/>
+      <stop offset="65%" stop-color="#f7c8c0" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+
+    <linearGradient id="badgeRimBottomGlow" x1="145" y1="0" x2="405" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffd5c8" stop-opacity="0"/>
+      <stop offset="30%" stop-color="#ffdcd0" stop-opacity="0.7"/>
+      <stop offset="52%" stop-color="#fff8f0" stop-opacity="1"/>
+      <stop offset="72%" stop-color="#ffdcd0" stop-opacity="0.65"/>
+      <stop offset="100%" stop-color="#ffd5c8" stop-opacity="0"/>
+    </linearGradient>
+
+    <linearGradient id="pdfTextGrad" x1="0" y1="438" x2="0" y2="538" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="70%" stop-color="#faf2f2"/>
+      <stop offset="100%" stop-color="#e8d6d8"/>
+    </linearGradient>
+
+    <!-- Clip paths for neat highlights -->
+    <clipPath id="frontSheetClip">
+      <path d="M 225,118
+               L 472,118
+               C 482,118 492,122 500,130
+               L 576,206
+               C 583,213 586,223 586,232
+               L 586,658
+               C 586,681 567,700 544,700
+               L 225,700
+               C 202,700 183,681 183,658
+               L 183,160
+               C 183,137 202,118 225,118 Z"/>
+    </clipPath>
+
+    <clipPath id="badgeClip">
+      <rect x="122" y="402" width="306" height="168" rx="34" ry="34"/>
+    </clipPath>
+  </defs>
+
+  <!-- ==================== 1. BACK SHEET ==================== -->
+  <g filter="url(#shadowBack)">
+    <path d="M 264,76
+             L 510,76
+             C 520,76 530,80 538,88
+             L 614,164
+             C 621,171 624,181 624,190
+             L 624,616
+             C 624,639 605,658 582,658
+             L 264,658
+             C 241,658 222,639 222,616
+             L 222,118
+             C 222,95 241,76 264,76 Z"
+          fill="url(#backSheetGrad)"/>
+
+    <!-- Back sheet rim stroke -->
+    <path d="M 264,76
+             L 510,76
+             C 520,76 530,80 538,88
+             L 614,164
+             C 621,171 624,181 624,190
+             L 624,616
+             C 624,639 605,658 582,658
+             L 264,658
+             C 241,658 222,639 222,616
+             L 222,118
+             C 222,95 241,76 264,76 Z"
+          fill="none" stroke="url(#backRimGrad)" stroke-width="5.5"/>
+
+    <!-- Back folded gold corner -->
+    <g filter="url(#shadowFold)">
+      <path d="M 510,76
+               C 519,76 523,82 522,96
+               L 519,144
+               C 518,163 529,176 549,177
+               L 604,179
+               C 618,180 623,184 624,192
+               L 624,190
+               C 624,181 621,171 614,164
+               L 538,88
+               C 530,80 520,76 510,76 Z"
+            fill="url(#goldFoldBack)"/>
+      <!-- Gold fold rim highlight -->
+      <path d="M 510,76
+               C 519,76 523,82 522,96
+               L 519,144
+               C 518,163 529,176 549,177
+               L 604,179
+               C 618,180 623,184 624,192"
+            fill="none" stroke="url(#goldEdgeHighlight)" stroke-width="2.2" stroke-linecap="round"/>
+    </g>
+  </g>
+
+  <!-- ==================== 2. FRONT SHEET ==================== -->
+  <g filter="url(#shadowFront)">
+    <path d="M 225,118
+             L 472,118
+             C 482,118 492,122 500,130
+             L 576,206
+             C 583,213 586,223 586,232
+             L 586,658
+             C 586,681 567,700 544,700
+             L 225,700
+             C 202,700 183,681 183,658
+             L 183,160
+             C 183,137 202,118 225,118 Z"
+          fill="url(#frontSheetGrad)"/>
+
+    <!-- Clipped interior glossy sheen & ambient glows -->
+    <g clip-path="url(#frontSheetClip)">
+      <path d="M 183,118 L 586,118 L 586,560 L 183,700 Z" fill="url(#sheetSheen)"/>
+      <!-- Subtle dark bottom vignette -->
+      <ellipse cx="420" cy="700" rx="280" ry="120" fill="#2c070f" opacity="0.32"/>
+      <!-- Soft warm light behind gold corner -->
+      <circle cx="515" cy="185" r="95" fill="#e6a97b" opacity="0.14"/>
+      <!-- Subtle shadow cast by badge onto sheet -->
+      <rect x="175" y="410" width="268" height="184" rx="40" fill="#22040a" opacity="0.45" filter="url(#glowSoft)"/>
+    </g>
+
+    <!-- Front sheet metallic rose-gold rim -->
+    <path d="M 225,118
+             L 472,118
+             C 482,118 492,122 500,130
+             L 576,206
+             C 583,213 586,223 586,232
+             L 586,658
+             C 586,681 567,700 544,700
+             L 225,700
+             C 202,700 183,681 183,658
+             L 183,160
+             C 183,137 202,118 225,118 Z"
+          fill="none" stroke="url(#frontRimGrad)" stroke-width="6"/>
+
+    <!-- Fine bright top-left specular hairline -->
+    <path d="M 186,260 L 186,160 C 186,138 203,121 225,121 L 460,121"
+          fill="none" stroke="#ffdfd6" stroke-width="1.8" stroke-linecap="round" opacity="0.8"/>
+
+    <!-- Fine bottom specular glint on front sheet -->
+    <path d="M 330,697 L 520,697"
+          fill="none" stroke="#ffe5dc" stroke-width="2.4" stroke-linecap="round" opacity="0.72" filter="url(#glowTiny)"/>
+
+    <!-- ==================== 3. CONTENT LINES ==================== -->
+    <g filter="url(#lineInset)">
+      <!-- Line 1 (header, shorter) -->
+      <rect x="242" y="180" width="176" height="12" rx="6" fill="url(#barGrad)"/>
+      <!-- Line 2 -->
+      <rect x="242" y="246" width="286" height="12" rx="6" fill="url(#barGrad)"/>
+      <!-- Line 3 -->
+      <rect x="242" y="290" width="286" height="12" rx="6" fill="url(#barGrad)"/>
+      <!-- Line 4 -->
+      <rect x="242" y="334" width="286" height="12" rx="6" fill="url(#barGrad)"/>
+      <!-- Line 5 (beside badge) -->
+      <rect x="242" y="378" width="286" height="12" rx="6" fill="url(#barGrad)"/>
+      <!-- Line 6 (beside badge) -->
+      <rect x="242" y="422" width="286" height="12" rx="6" fill="url(#barGrad)"/>
+      <!-- Line 7 (beside badge) -->
+      <rect x="242" y="466" width="286" height="12" rx="6" fill="url(#barGrad)"/>
+      <!-- Line 8 (beside badge) -->
+      <rect x="242" y="510" width="286" height="12" rx="6" fill="url(#barGrad)"/>
+      <!-- Line 9 (footer, medium) -->
+      <rect x="242" y="582" width="196" height="12" rx="6" fill="url(#barGrad)"/>
+    </g>
+
+    <!-- Front folded gold corner -->
+    <g filter="url(#shadowFold)">
+      <path d="M 472,118
+               C 482,118 486,125 485,140
+               L 482,188
+               C 481,208 492,221 513,222
+               L 566,224
+               C 580,225 585,229 586,238
+               L 586,232
+               C 586,223 583,213 576,206
+               L 500,130
+               C 492,122 482,118 472,118 Z"
+            fill="url(#goldFoldFront)"/>
+      <!-- Inner metallic curl highlight -->
+      <path d="M 472,118
+               C 482,118 486,125 485,140
+               L 482,188
+               C 481,208 492,221 513,222
+               L 566,224
+               C 580,225 585,229 586,238"
+            fill="none" stroke="url(#goldEdgeHighlight)" stroke-width="2.6" stroke-linecap="round"/>
+      <!-- Soft specular streak on folded gold paper -->
+      <path d="M 498,136 C 508,164 522,190 554,208"
+            fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" opacity="0.45" filter="url(#glowTiny)"/>
+    </g>
+  </g>
+
+  <!-- ==================== 4. PDF BADGE ==================== -->
+  <g filter="url(#shadowBadge)">
+    <!-- Outer bevel / rim base -->
+    <rect x="118" y="398" width="314" height="176" rx="37" ry="37" fill="url(#badgeRimGrad)"/>
+    <!-- Inner glossy burgundy face -->
+    <rect x="124" y="404" width="302" height="164" rx="32" ry="32" fill="url(#badgeBodyGrad)"/>
+
+    <!-- Clipped interior glossy reflection -->
+    <g clip-path="url(#badgeClip)">
+      <rect x="124" y="404" width="302" height="82" rx="18" fill="url(#badgeGlossGrad)"/>
+      <!-- Subtle top inner rim shadow -->
+      <rect x="124" y="404" width="302" height="164" rx="32" ry="32"
+            fill="none" stroke="#2c070f" stroke-width="3" opacity="0.35"/>
+      <!-- Subtle warm inner bottom bounce -->
+      <ellipse cx="275" cy="568" rx="120" ry="18" fill="#d98f86" opacity="0.24" filter="url(#glowSoft)"/>
+    </g>
+
+    <!-- Sharp specular light streaks along top & bottom badge rim -->
+    <path d="M 162,400 L 388,400" stroke="url(#badgeRimBottomGlow)" stroke-width="2.6" stroke-linecap="round" opacity="0.65"/>
+    <path d="M 155,571 L 395,571" stroke="url(#badgeRimBottomGlow)" stroke-width="3.6" stroke-linecap="round"/>
+    <circle cx="276" cy="571" r="4.5" fill="#fff7ee" opacity="0.88" filter="url(#glowTiny)"/>
+    <circle cx="215" cy="400" r="3" fill="#fff2ea" opacity="0.7" filter="url(#glowTiny)"/>
+
+    <!-- Crisp pure-vector "PDF" letters (independent of system fonts) -->
+    <g filter="url(#shadowText)" fill="url(#pdfTextGrad)">
+      <!-- P -->
+      <path fill-rule="evenodd" d="
+        M 176,442
+        C 176,437.5 179.5,434 184,434
+        L 213,434
+        C 231,434 242,444.5 242,461.5
+        C 242,478.5 231,489 213,489
+        L 195,489
+        L 195,519
+        C 195,523.5 191.5,527 187,527
+        L 184,527
+        C 179.5,527 176,523.5 176,519
+        Z
+        M 195,450
+        L 195,473
+        L 211,473
+        C 219,473 223,468.5 223,461.5
+        C 223,454.5 219,450 211,450
+        Z"/>
+
+      <!-- D -->
+      <path fill-rule="evenodd" d="
+        M 255,442
+        C 255,437.5 258.5,434 263,434
+        L 285,434
+        C 311,434 326,451 326,480.5
+        C 326,510 311,527 285,527
+        L 263,527
+        C 258.5,527 255,523.5 255,519
+        Z
+        M 274,450
+        L 274,511
+        L 284,511
+        C 299,511 307,500 307,480.5
+        C 307,461 299,450 284,450
+        Z"/>
+
+      <!-- F -->
+      <path d="
+        M 340,442
+        C 340,437.5 343.5,434 348,434
+        L 393,434
+        C 397.5,434 401,437.5 401,442
+        L 401,443
+        C 401,447.5 397.5,451 393,451
+        L 359,451
+        L 359,472
+        L 388,472
+        C 392.5,472 396,475.5 396,480
+        L 396,481
+        C 396,485.5 392.5,489 388,489
+        L 359,489
+        L 359,519
+        C 359,523.5 355.5,527 351,527
+        L 348,527
+        C 343.5,527 340,523.5 340,519
+        Z"/>
+    </g>
+  </g>
+</svg>
