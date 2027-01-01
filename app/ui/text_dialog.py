@@ -1,27 +1,39 @@
 # -*- coding: utf-8 -*-
-"""نافذة تعديل النص: ترسم صندوقاً فوق النص القديم، تكتب البديل، وينحفظ بالملف."""
+"""نافذة تعديل النص.
+
+وضعان:
+- «تعديل مباشر»: تضغط على أي كلمة أو سطر، يتحدد النص اللي تحته، تكتب البديل،
+  وينحذف القديم من محتوى الصفحة وينكتب الجديد بنفس الموضع والخط والمقاس واللون.
+  يشتغل على الملفات اللي عندها طبقة نص حقيقية.
+- «صندوق يدوي»: تسحب مستطيلاً ويُغطّى بلون الصفحة ويُكتب فوقه. هذا للكتب
+  الممسوحة اللي ما فيها نص، وللحالات اللي ما نعرف نعدلها بأمان.
+"""
 from PySide6.QtCore import QPoint, QRect, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QPainter, QPen, QPixmap
-from PySide6.QtWidgets import (QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
-                               QPushButton, QSpinBox, QVBoxLayout, QWidget)
+from PySide6.QtGui import QColor, QFont, QPainter, QPen
+from PySide6.QtWidgets import (QCheckBox, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
+                               QMessageBox, QPushButton, QSpinBox, QVBoxLayout, QWidget)
 
 from .. import icons, text_edit, theme
 from .widgets import Divider, Segmented, label
 
+MODES = [('line', 'تعديل مباشر'), ('box', 'صندوق يدوي')]
+
 
 class PageCanvas(QWidget):
-    """صفحة معروضة بمقاسها، يرسم فوقها المستخدم مستطيلاً."""
+    """صفحة معروضة بمقاسها: نقرة تحدد سطراً، أو سحب يرسم مستطيلاً."""
 
     picked = Signal(object)          # QRectF بالنقاط (من فوق لليسار)
+    point_picked = Signal(object)    # QPointF بالنقاط (من فوق لليسار)
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setMinimumSize(360, 420)
-        self.setCursor(Qt.CrossCursor)
+        self.setCursor(Qt.PointingHandCursor)
         self.image = None
         self.width_pt = 595.0
         self.height_pt = 842.0
         self.selection = None
+        self.mode = 'line'
         self._start = None
         self._origin = QPoint(0, 0)
         self._size = QSize(1, 1)
@@ -31,6 +43,12 @@ class PageCanvas(QWidget):
         self.width_pt = max(1.0, float(width_pt))
         self.height_pt = max(1.0, float(height_pt))
         self.selection = None
+        self.update()
+
+    def set_mode(self, mode):
+        self.mode = mode
+        self.selection = None
+        self.setCursor(Qt.PointingHandCursor if mode == 'line' else Qt.CrossCursor)
         self.update()
 
     def _fit(self):
@@ -64,8 +82,8 @@ class PageCanvas(QWidget):
                          area.y() + self.selection.y() * scale,
                          self.selection.width() * scale,
                          self.selection.height() * scale)
-            painter.setPen(QPen(QColor(theme.GOLD), 2, Qt.DashLine))
-            painter.fillRect(box, QColor(243, 193, 94, 45))
+            painter.setPen(QPen(QColor(theme.GOLD), 2, Qt.DashLine if self.mode == 'box' else Qt.SolidLine))
+            painter.fillRect(box, QColor(243, 193, 94, 45 if self.mode == 'box' else 60))
             painter.drawRect(box)
 
     def _to_points(self, position):
@@ -78,7 +96,11 @@ class PageCanvas(QWidget):
     def mousePressEvent(self, event):
         if event.button() != Qt.LeftButton:
             return
-        self._start = self._to_points(event.position().toPoint())
+        point = self._to_points(event.position().toPoint())
+        if self.mode == 'line':
+            self.point_picked.emit(QPoint(point.x(), point.y()))
+            return
+        self._start = point
         self.selection = None
         self.update()
 
@@ -98,13 +120,18 @@ class PageCanvas(QWidget):
             self.picked.emit(self.selection)
         self.update()
 
+    def select_box(self, rect):
+        """يعلّم مستطيلاً جاهزاً (سطر مختار) بإحداثيات العرض."""
+        self.selection = rect
+        self.update()
+
     def clear_selection(self):
         self.selection = None
         self.update()
 
 
 class TextDialog(QDialog):
-    """تعديل نص صفحة: صندوق + نص بديل، والنتيجة تُحفظ مع الملف."""
+    """تعديل نص الصفحة: مباشرة في مكانه، أو بصندوق يدوي للملفات الممسوحة."""
 
     edited = Signal()
 
@@ -113,9 +140,10 @@ class TextDialog(QDialog):
         self.document = document
         self.page = max(0, min(document.page_count() - 1, current_page))
         self.selection = None
+        self.run = None
         self.setWindowTitle('تعديل النص')
         self.setLayoutDirection(Qt.RightToLeft)
-        self.setMinimumSize(1000, 720)
+        self.setMinimumSize(1020, 740)
         self.setStyleSheet(theme.sheet())
 
         root = QVBoxLayout(self)
@@ -171,26 +199,41 @@ class TextDialog(QDialog):
         box.setSpacing(8)
         self.canvas = PageCanvas()
         self.canvas.picked.connect(self._picked)
+        self.canvas.point_picked.connect(self._point_picked)
         box.addWidget(self.canvas, 1)
-        box.addWidget(label('اسحب مستطيلاً فوق النص القديم، بعدين اكتب البديل', 'Meta'))
+        self.hint = label('اضغط على أي كلمة أو سطر بالصفحة، بعدين اكتب البديل', 'Meta')
+        box.addWidget(self.hint)
         return panel
 
     def _side_panel(self):
         panel = QFrame()
         panel.setObjectName('Panel')
-        panel.setFixedWidth(330)
+        panel.setFixedWidth(340)
         box = QVBoxLayout(panel)
         box.setContentsMargins(16, 14, 16, 14)
         box.setSpacing(10)
-        box.addWidget(label('النص الجديد', 'Section'))
 
-        box.addWidget(label('النص', 'FieldLabel'))
+        self.mode = Segmented(MODES, 'line')
+        self.mode.changed.connect(self._mode_changed)
+        box.addWidget(self.mode)
+        box.addWidget(Divider())
+
+        box.addWidget(label('النص الجديد', 'Section'))
         self.text = QLineEdit()
         self.text.setPlaceholderText('اكتب النص اللي يحل محل القديم')
-        self.text.setMinimumHeight(34)
+        self.text.setMinimumHeight(36)
         self.text.textChanged.connect(self._refresh)
+        self.text.returnPressed.connect(self._apply)
         box.addWidget(self.text)
 
+        # خيارات الوضع اليدوي
+        self.box_options = QWidget()
+        manual = QVBoxLayout(self.box_options)
+        manual.setContentsMargins(0, 0, 0, 0)
+        manual.setSpacing(8)
+        manual.addWidget(label('المحاذاة', 'FieldLabel'))
+        self.align = Segmented(text_edit.ALIGNMENTS, 'right')
+        manual.addWidget(self.align)
         size_row = QHBoxLayout()
         size_row.setSpacing(8)
         size_row.addWidget(label('حجم الخط', 'FieldLabel'))
@@ -200,13 +243,32 @@ class TextDialog(QDialog):
         self.size.setSuffix(' نقطة')
         size_row.addWidget(self.size)
         size_row.addStretch(1)
-        box.addLayout(size_row)
+        manual.addLayout(size_row)
+        box.addWidget(self.box_options)
 
-        box.addWidget(label('المحاذاة', 'FieldLabel'))
-        self.align = Segmented(text_edit.ALIGNMENTS, 'right')
-        box.addWidget(self.align)
+        # خيار الوضع المباشر
+        self.line_options = QWidget()
+        direct = QVBoxLayout(self.line_options)
+        direct.setContentsMargins(0, 0, 0, 0)
+        direct.setSpacing(8)
+        self.fit = QCheckBox('اضغط النص على عرض السطر')
+        self.fit.setToolTip('يضغط البديل إذا كان أطول من النص القديم حتى ما يمتد على جاره')
+        direct.addWidget(self.fit)
+        box.addWidget(self.line_options)
 
         box.addWidget(Divider())
+        self.current_label = label('النص الحالي', 'FieldLabel')
+        box.addWidget(self.current_label)
+        self.current = QLabel('—')
+        self.current.setObjectName('Inset')
+        self.current.setWordWrap(True)
+        self.current.setMinimumHeight(56)
+        self.current.setAlignment(Qt.AlignRight | Qt.AlignTop)
+        self.current.setStyleSheet(
+            f'background: {theme.PANEL_2}; border: 1px solid {theme.EDGE_SOFT};'
+            f'border-radius: 10px; padding: 8px 10px; color: {theme.MUTED}; font-size: 12px;')
+        box.addWidget(self.current)
+
         self.info = label('ما فيه تحديد بعد.', 'Meta', wrap=True)
         box.addWidget(self.info)
         box.addStretch(1)
@@ -237,6 +299,18 @@ class TextDialog(QDialog):
     def _edits(self):
         return self.document.plan.specs[self.page].edits
 
+    def _mode_changed(self, mode):
+        self.canvas.set_mode(mode)
+        self.run = None
+        self.selection = None
+        self.canvas.clear_selection()
+        self.line_options.setVisible(mode == 'line')
+        self.box_options.setVisible(mode == 'box')
+        self.hint.setText('اضغط على أي كلمة أو سطر بالصفحة، بعدين اكتب البديل'
+                          if mode == 'line' else
+                          'اسحب مستطيلاً فوق النص القديم، بعدين اكتب البديل')
+        self._refresh()
+
     def _render_page(self):
         width_pt, height_pt = self.document.size(self.page)
         target_width = max(320, self.canvas.width() - 24)
@@ -247,7 +321,10 @@ class TextDialog(QDialog):
             image = None
         self.canvas.set_page(image, width_pt, height_pt)
         self.page_label.setText(f'صفحة {self.page + 1} من {self.document.page_count()}')
-        self.undo_button.setEnabled(bool(self._edits()) or self.document.plan.can_undo())
+        self.undo_button.setEnabled(bool(self._edits()) or self.document.can_undo_inplace()
+                                    or self.document.plan.can_undo())
+        if not self.document.has_text(self.page) and self.mode.value() == 'line':
+            self.hint.setText('هذي الصفحة ما فيها طبقة نص (صورة ممسوحة) — استخدم «صندوق يدوي».')
         self._refresh()
 
     def _step(self, delta):
@@ -255,8 +332,27 @@ class TextDialog(QDialog):
         if 0 <= target < self.document.page_count():
             self.page = target
             self.selection = None
+            self.run = None
             self.canvas.clear_selection()
             self._render_page()
+
+    def _point_picked(self, point):
+        width_pt, height_pt = self.document.size(self.page)
+        run = self.document.run_at(self.page, point.x(), height_pt - point.y())
+        if not run:
+            self.run = None
+            self.canvas.clear_selection()
+            self.current.setText('—')
+            self.info.setText('ما لقينا نص تحت هذي النقطة — جرّب على كلمة ثانية أو استخدم الصندوق اليدوي.')
+            self._refresh()
+            return
+        self.run = run
+        left, bottom, right, top = run['box']
+        self.canvas.select_box(QRectF(left, height_pt - top, right - left, top - bottom))
+        text = (run.get('text') or '').strip()
+        self.current.setText(text[:220] + ('…' if len(text) > 220 else ''))
+        self.text.setFocus()
+        self._refresh()
 
     def _picked(self, rect):
         self.selection = rect
@@ -264,21 +360,59 @@ class TextDialog(QDialog):
         self._refresh()
 
     def _refresh(self):
-        if self.selection is None:
+        direct = self.mode.value() == 'line'
+        self.line_options.setVisible(direct)
+        self.box_options.setVisible(not direct)
+        if direct:
+            if self.run is None:
+                self.info.setText('ما فيه سطر محدد بعد — اضغط على كلمة بالصفحة.')
+            else:
+                left, bottom, right, top = self.run['box']
+                self.info.setText(f'عرض السطر {round(right - left)} نقطة'
+                                  f' · مقاس الحرف {round(self.run["size"], 1)}'
+                                  f' · خط {self.run["font"] or "غير معروف"}')
+        elif self.selection is None:
             self.info.setText('ما فيه تحديد بعد — اسحب مستطيلاً فوق النص القديم.')
         else:
             count = len(self._edits())
             self.info.setText(f'الصندوق: {round(self.selection.width())}×{round(self.selection.height())} نقطة'
                               f' · تعديلات هذي الصفحة: {count}')
-        self.apply_button.setEnabled(bool(self.selection) and bool(self.text.text().strip()))
+        ready = bool(self.text.text().strip()) and (self.run is not None if direct
+                                                    else self.selection is not None)
+        self.apply_button.setEnabled(ready)
 
     def _apply(self):
-        if self.selection is None or not self.text.text().strip():
+        if not self.text.text().strip():
             return
         spec = self.document.plan.specs[self.page]
         if spec.rotation % 360:
             QMessageBox.warning(self, 'تعديل النص',
                                 'هذي الصفحة مدوّرة — رجّع دورانها أولاً، بعدين عدّل نصها.')
+            return
+        if self.mode.value() == 'line':
+            if self.run is None:
+                return
+            try:
+                info = self.document.inplace_edit(self.page, self.run['box'],
+                                                  self.text.text().strip(),
+                                                  fit=self.fit.isChecked())
+            except Exception as error:
+                QMessageBox.warning(self, 'تعديل مباشر', str(error))
+                return
+            self.text.clear()
+            self.run = None
+            self.canvas.clear_selection()
+            self.current.setText('—')
+            self.edited.emit()
+            self._render_page()
+            note = 'انكتب بنفس الخط المدمج' if info.get('embedded') else \
+                   f'انكتب بخط {info.get("font")} (الخط المدمج ناقص)'
+            if info.get('overflow'):
+                note += ' — البديل أطول من السطر'
+            self.info.setText(note)
+            return
+
+        if self.selection is None:
             return
         self.document.plan.snapshot('تعديل نص')
         edit = text_edit.make_edit(self.selection.x(), self.selection.y(),
@@ -296,6 +430,10 @@ class TextDialog(QDialog):
         if self._edits():
             self.document.plan.snapshot('تراجع عن تعديل نص')
             self._edits().pop()
+            self.edited.emit()
+            self._render_page()
+        elif self.document.can_undo_inplace():
+            self.document.undo_inplace()
             self.edited.emit()
             self._render_page()
         elif self.document.plan.undo():

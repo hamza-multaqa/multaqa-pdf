@@ -112,6 +112,9 @@ class PdfDocument:
 
     def __init__(self, path):
         self.path = str(path)
+        self.origin_path = str(path)
+        self._title = ''
+        self._inplace_history = []
         try:
             self.doc = pdfium.PdfDocument(self.path)
         except Exception as error:  # pdfium يرمي أنواع مختلفة على ملف خرب
@@ -140,12 +143,80 @@ class PdfDocument:
             pass
 
     def title(self):
+        if self._title:
+            return self._title
         try:
             meta = self.doc.get_metadata_dict() or {}
         except Exception:
             meta = {}
         name = (meta.get('Title') or '').strip()
-        return name or Path(self.path).stem
+        return name or Path(self.origin_path).stem
+
+    def folder(self):
+        """مجلد الملف الأصلي (لا المجلد المؤقت للتعديلات)."""
+        return Path(self.origin_path).parent
+
+    # --------------------------------------------------- التعديل المباشر
+    def has_text(self, index):
+        return bool((self.text(index) or '').strip())
+
+    def inplace_edit(self, index, box, text, fit=False):
+        """تعديل مباشر: نعيد كتابة محتوى الصفحة ونفتح النسخة الجديدة فوراً."""
+        import tempfile
+
+        from . import inplace
+
+        spec = self.plan.specs[index]
+        source = index if spec.source is None else spec.source
+        folder = Path(tempfile.mkdtemp(prefix='multaqa-inplace-'))
+        target = folder / 'edited.pdf'
+        info = inplace.replace(self.path, source, box, text, target, fit=fit)
+        self._swap_document(target)
+        return info
+
+    def _swap_document(self, target):
+        for page, textpage in self._textpages.values():
+            try:
+                textpage.close()
+            except Exception:
+                pass
+            try:
+                page.close()
+            except Exception:
+                pass
+        self._textpages.clear()
+        self._inplace_history.append(self.path)
+        try:
+            self.doc.close()
+        except Exception:
+            pass
+        self.path = str(target)
+        self.doc = pdfium.PdfDocument(self.path)
+
+    def can_undo_inplace(self):
+        return bool(self._inplace_history)
+
+    def undo_inplace(self):
+        if not self._inplace_history:
+            return False
+        previous = self._inplace_history.pop()
+        for page, textpage in self._textpages.values():
+            try:
+                textpage.close()
+            except Exception:
+                pass
+            try:
+                page.close()
+            except Exception:
+                pass
+        self._textpages.clear()
+        try:
+            self.doc.close()
+        except Exception:
+            pass
+        self.path = previous
+        self.doc = pdfium.PdfDocument(self.path)
+        return True
 
     def page_count(self):
         return len(self.plan)
@@ -212,6 +283,18 @@ class PdfDocument:
             return self._textpage(spec.source).get_text_range() or ''
         except Exception:
             return ''
+
+    def run_at(self, index, x, y):
+        """السطر الواقع تحت نقطة (نقاط بإحداثيات الصفحة، أصلها أسفل يسار)."""
+        from . import inplace
+
+        spec = self.plan.specs[index]
+        if spec.source is None:
+            return None
+        try:
+            return inplace.run_at(self._textpage(spec.source), x, y)
+        except Exception:
+            return None
 
     def search(self, index, needle):
         """مواضع كلمة بالصفحة، كمستطيلات بالنقاط (إحداثيات الصفحة الأصلية).

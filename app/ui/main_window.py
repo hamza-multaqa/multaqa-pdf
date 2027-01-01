@@ -672,7 +672,7 @@ class MainWindow(QWidget):
     def save_copy(self):
         if self.document is None:
             return
-        folder = Path(self.document.path).parent
+        folder = self.document.folder()
         suggested = str(folder / (Path(self.document.path).stem + ' — نسخة.pdf'))
         target, _ = QFileDialog.getSaveFileName(self, 'احفظ نسخة جديدة', suggested, 'PDF (*.pdf)')
         if not target:
