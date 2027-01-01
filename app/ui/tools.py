@@ -98,16 +98,17 @@ class ToolsPanel(QWidget):
         self.setObjectName('Panel')
         self.setFixedWidth(212)
         box = QVBoxLayout(self)
-        box.setContentsMargins(10, 12, 10, 12)
-        box.setSpacing(8)
+        box.setContentsMargins(theme.SPACE_MD, theme.SPACE_MD,
+                               theme.SPACE_MD, theme.SPACE_MD)
+        box.setSpacing(theme.SPACE_SM)
         head = label('الأدوات', 'Section')
         head.setContentsMargins(4, 0, 4, 0)
         box.addWidget(head)
         box.addWidget(Divider())
 
         grid = QGridLayout()
-        grid.setHorizontalSpacing(8)
-        grid.setVerticalSpacing(8)
+        grid.setHorizontalSpacing(10)
+        grid.setVerticalSpacing(10)
         self.tiles = {}
         for index, (key, title, icon_name, color, ready) in enumerate(TOOLS):
             tile = ToolTile(key, title, icon_name, color, ready)
@@ -117,7 +118,7 @@ class ToolsPanel(QWidget):
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 1)
         box.addLayout(grid)
-        box.addSpacing(6)
+        box.addSpacing(theme.SPACE_MD)
 
         # الطباعة أهم زر بالبرنامج: تحت الشبكة، عريض وواضح
         self.print_button = QPushButton('طباعة')

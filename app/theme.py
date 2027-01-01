@@ -33,6 +33,14 @@ RADIUS_PANEL = 16
 RADIUS_INSET = 12
 RADIUS_CONTROL = 10
 
+# مقياس المسافات الواحد: 6 داخل العنصر، 8 بين عنصرين متلاصقين، 12 بين المجموعات،
+# 16 حول اللوحات، 20 حول الصفحة داخل مساحة العرض.
+SPACE_XS = 6
+SPACE_SM = 8
+SPACE_MD = 12
+SPACE_LG = 16
+PAGE_MARGIN = 20
+
 
 def qcolor(name, alpha=None):
     color = QColor(name)

@@ -21,8 +21,9 @@ class ThumbPanel(QWidget):
         self.setFixedWidth(168)
         self.count = 0
         box = QVBoxLayout(self)
-        box.setContentsMargins(8, 10, 8, 8)
-        box.setSpacing(6)
+        box.setContentsMargins(theme.SPACE_MD, theme.SPACE_MD,
+                               theme.SPACE_MD, theme.SPACE_MD)
+        box.setSpacing(theme.SPACE_SM)
 
         head = QLabel('الصفحات')
         head.setObjectName('Section')
@@ -38,7 +39,8 @@ class ThumbPanel(QWidget):
         self.list.setWrapping(False)
         self.list.setResizeMode(QListWidget.Adjust)
         self.list.setMovement(QListWidget.Static)
-        self.list.setSpacing(4)
+        self.list.setSpacing(theme.SPACE_XS)
+        self.list.setStyleSheet('QListWidget#Thumbs { padding-left: 6px; }')
         self.list.setIconSize(QSize(THUMB_WIDTH, THUMB_HEIGHT))
         self.list.setUniformItemSizes(True)
         self.list.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)

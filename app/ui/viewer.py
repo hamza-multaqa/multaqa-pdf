@@ -9,8 +9,8 @@ from PySide6.QtWidgets import QAbstractScrollArea, QFrame
 
 from .. import theme
 
-GAP = 16          # الفراغ بين الصفحات
-MARGIN = 18       # هامش حول الصفحة
+GAP = theme.PAGE_MARGIN      # الفراغ بين الصفحات
+MARGIN = theme.PAGE_MARGIN   # هامش حول الصفحة
 CACHE_PAGES = 6   # كم صفحة مرسومة نحتفظ بيها
 
 

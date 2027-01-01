@@ -119,8 +119,9 @@ class MainWindow(QWidget):
 
         self.reader = QWidget()
         reader_row = QHBoxLayout(self.reader)
-        reader_row.setContentsMargins(10, 10, 10, 10)
-        reader_row.setSpacing(10)
+        reader_row.setContentsMargins(theme.SPACE_MD, theme.SPACE_MD,
+                                      theme.SPACE_MD, theme.SPACE_MD)
+        reader_row.setSpacing(theme.SPACE_MD)
         self.viewer = PageView()
         self.viewer.request_page.connect(self._request_page)
         self.viewer.page_changed.connect(self._page_changed)
@@ -169,8 +170,8 @@ class MainWindow(QWidget):
         bar.setObjectName('Header')
         bar.setFixedHeight(56)
         row = QHBoxLayout(bar)
-        row.setContentsMargins(12, 8, 12, 8)
-        row.setSpacing(8)
+        row.setContentsMargins(theme.SPACE_MD, 10, theme.SPACE_MD, 10)
+        row.setSpacing(theme.SPACE_SM)
 
         self.thumbs_button = IconButton('thumbs', 'شريط الصفحات', 36, 18)
         self.thumbs_button.setCheckable(True)
@@ -198,6 +199,7 @@ class MainWindow(QWidget):
 
         self.page_chip = Chip('—')
         row.addWidget(self.page_chip)
+        row.addSpacing(theme.SPACE_MD)
         row.addStretch(1)
 
         self.search_box = QLineEdit()
@@ -231,8 +233,8 @@ class MainWindow(QWidget):
         bar.setObjectName('Header')
         bar.setFixedHeight(30)
         row = QHBoxLayout(bar)
-        row.setContentsMargins(14, 0, 14, 0)
-        row.setSpacing(16)
+        row.setContentsMargins(theme.SPACE_MD, 0, theme.SPACE_MD, 0)
+        row.setSpacing(theme.SPACE_LG)
         self.status_doc = label('جاهز — افتح ملف PDF', 'Meta')
         row.addWidget(self.status_doc)
         row.addStretch(1)
