@@ -16,6 +16,7 @@ from .images_dialog import ImagesDialog
 from .word_dialog import WordDialog
 from .text_dialog import TextDialog
 from .protect_dialog import ProtectDialog
+from .organize_dialog import OrganizeDialog
 from .print_dialog import PrintDialog
 from .sales_window import SalesWindow
 from .tools import ToolsPanel
@@ -529,10 +530,7 @@ class MainWindow(QWidget):
                 self.load_document(target, fresh=True)))
             dialog.exec()
         elif key == 'organize':
-            if self.document is None:
-                self.toast.show_message('افتح ملف أول')
-                return
-            self._organize_menu()
+            self.open_organizer()
 
     def _after_text_edit(self):
         """بعد تعديل النص: نعيد رسم الصفحة والصور المصغّرة ونعلّم الملف معدّلاً."""
@@ -542,30 +540,6 @@ class MainWindow(QWidget):
         except Exception:
             pass
         self._update_header()
-
-    def _organize_menu(self):
-        menu = QMenu(self)
-        rotate = menu.addAction('تدوير الصفحة الحالية 90°')
-        delete = menu.addAction('حذف الصفحة الحالية')
-        blank = menu.addAction('إدراج صفحة فارغة بعدها')
-        extract = menu.addAction('استخراج الصفحة الحالية')
-        menu.addSeparator()
-        undo = menu.addAction('تراجع عن آخر عملية')
-        undo.setEnabled(self.document.plan.can_undo())
-        chosen = menu.exec(self.mapToGlobal(self.tools.mapTo(self, self.tools.rect().topLeft())))
-        if chosen is None:
-            return
-        page = self.viewer.current
-        if chosen is rotate:
-            self._rotate_page(page)
-        elif chosen is delete:
-            self._delete_page(page)
-        elif chosen is blank:
-            self._insert_blank(page)
-        elif chosen is extract:
-            self._extract_page(page)
-        elif chosen is undo:
-            self.undo()
 
     def _update_header(self):
         if self.document is None:
@@ -784,6 +758,17 @@ class MainWindow(QWidget):
         self._refresh_status()
         self.viewer.goto_page(min(self.viewer.current, self.document.page_count() - 1))
         QTimer.singleShot(60, self._request_thumbs)
+
+    def open_organizer(self):
+        """شاشة تنظيم الصفحات: سحب، تدوير، حذف، إضافة صفحة فارغة، وتراجع."""
+        if self.document is None:
+            self.toast.show_message('افتح ملف أول')
+            return
+        dialog = OrganizeDialog(self.document, parent=self)
+        dialog.applied.connect(self._after_plan_change)
+        open_full(dialog, self)
+        # إلغاء يرجّع الخطة مثل ما كانت، فنحدّث الواجهة على أي حال
+        self._after_plan_change()
 
     def _rotate_page(self, index):
         self.document.plan.snapshot('تدوير صفحة')
