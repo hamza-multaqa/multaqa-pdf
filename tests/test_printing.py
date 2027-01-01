@@ -147,36 +147,25 @@ class AddOnsTest(unittest.TestCase):
 
 
 class ServicesTest(unittest.TestCase):
-    """خدمات المكتبة الست: أسعار ثابتة تُضاف لكل نسخة."""
+    """خدمتا المكتبة: سبايرول 1,000 وكبس 500، لكل نسخة."""
 
-    def test_the_six_services_and_their_prices(self):
+    def test_only_two_services(self):
+        self.assertEqual([key for key, _, _ in printjob.SERVICES], ['spiral', 'press'])
         self.assertEqual(printjob.SERVICE_PRICES['spiral'], 1000)
-        self.assertEqual(printjob.SERVICE_PRICES['cover'], 250)
-        self.assertEqual(printjob.SERVICE_PRICES['press_a5'], 200)
         self.assertEqual(printjob.SERVICE_PRICES['press'], 500)
-        self.assertEqual(printjob.SERVICE_PRICES['stamp'], 0)
-        self.assertEqual(printjob.SERVICE_PRICES['numbering'], 0)
-        self.assertEqual(len(printjob.SERVICES), 6)
 
     def test_two_copies_charge_each_service_twice(self):
         cost = printjob.estimate(96, 2, 2, 40, True, False,
-                                 services={'spiral': True, 'cover': True})
+                                 services={'spiral': True, 'press': True})
         self.assertEqual(cost.sheets_total, 3840)
         self.assertEqual(cost.spiral, 2000)
-        self.assertEqual(cost.cover, 500)
-        self.assertEqual(cost.total, 3840 + 2500)
+        self.assertEqual(cost.press, 1000)
+        self.assertEqual(cost.total, 3840 + 3000)
 
-    def test_free_services_add_nothing(self):
-        cost = printjob.estimate(10, 2, 1, 40, True, False,
-                                 services={'stamp': True, 'numbering': True})
-        self.assertEqual(cost.addons, 0)
-        self.assertEqual(cost.total, 200)
-
-    def test_all_six_services(self):
-        chosen = {key: True for key in printjob.SERVICE_PRICES}
-        cost = printjob.estimate(10, 2, 1, 40, True, False, services=chosen)
-        self.assertEqual(cost.addons, 1000 + 250 + 200 + 500)
-        self.assertEqual(cost.total, 200 + 1950)
+    def test_one_copy(self):
+        cost = printjob.estimate(10, 2, 1, 40, True, False, services={'spiral': True})
+        self.assertEqual(cost.addons, 1000)
+        self.assertEqual(cost.total, 200 + 1000)
 
     def test_old_spiral_press_arguments_still_work(self):
         cost = printjob.estimate(5, 2, 1, 40, True, False, spiral=True, press=True)

@@ -18,12 +18,8 @@ PAPER_CHOICES = ['A4', 'A5', 'A3', 'Letter', 'Legal', 'B5', 'A6']
 
 # خدمات المكتبة: (المفتاح، الاسم، السعر الثابت) — تُضاف على سعر الأوراق.
 SERVICES = [
-    ('spiral', 'تغليف حلزوني', 1000),
-    ('cover', 'غلاف شفاف أو ملون', 250),
-    ('press_a5', 'كبس A5', 200),
-    ('press', 'كبس حراري أو دبوس', 500),
-    ('stamp', 'ختم «مكتبة الملتقى»', 0),
-    ('numbering', 'ترقيم الصفحات', 0),
+    ('spiral', 'سبايرول', 1000),
+    ('press', 'كبس', 500),
 ]
 SERVICE_NAMES = {key: name for key, name, _ in SERVICES}
 SERVICE_PRICES = {key: price for key, _, price in SERVICES}
@@ -177,10 +173,6 @@ class Cost:
     sheets_total: int = 0     # سعر الأوراق وحده
     spiral: int = 0           # نصيب تغليف الحلزون
     press: int = 0            # نصيب الكبس الحراري/الدبوس
-    cover: int = 0            # نصيب الغلاف
-    press_a5: int = 0         # نصيب كبس A5
-    stamp: int = 0            # الختم (مجاني)
-    numbering: int = 0        # الترقيم (مجاني)
     addons: int = 0           # مجموع الخدمات
     ink: str = 'black'        # أسود أو ملون
     unit_rate: int = 0        # سعر الورقة المستخدم فعلاً
@@ -258,8 +250,7 @@ def estimate(pages, pages_per_sheet=2, copies=1, rate=40, duplex=True, booklet=F
                 copies=copies, rate=rate, total=sheets_total + extras, duplex=both_sides,
                 ink=ink, unit_rate=unit_rate,
                 sheets_total=sheets_total, spiral=parts['spiral'], press=parts['press'],
-                cover=parts['cover'], press_a5=parts['press_a5'], stamp=parts['stamp'],
-                numbering=parts['numbering'], addons=extras)
+                addons=extras)
 
 
 # --------------------------------------------------------------- الرسم على الورق
@@ -333,11 +324,46 @@ def preview_sheet(document, side, width=320, auto_rotate=True, gap=8.0):
 
 
 # -------------------------------------------------------------------- الطابعات
-def available_printers():
+def _windows_printers():
+    """كل طابعات ويندوز من سجل النظام — حتى اللي Qt ما يعرضها أحياناً."""
+    names = []
     try:
-        return [printer.printerName() for printer in QPrinterInfo.availablePrinters()]
+        import winreg
     except Exception:
-        return []
+        return names
+    try:
+        key = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
+                             r'SYSTEM\CurrentControlSet\Control\Print\Printers')
+        total = winreg.QueryInfoKey(key)[0]
+        for index in range(total):
+            try:
+                names.append(winreg.EnumKey(key, index))
+            except OSError:
+                continue
+    except Exception:
+        return names
+    return names
+
+
+def available_printers():
+    """كل الطابعات المثبّتة، والافتراضية أولها.
+
+    نجمع بين قائمة Qt وقائمة سجل ويندوز: بعض الأجهزة (طابعات الشبكة القديمة،
+    والطابعات المضافة بعد تشغيل البرنامج) تظهر بواحدة وتغيب عن الثانية.
+    """
+    names = []
+    try:
+        names = [printer.printerName() for printer in QPrinterInfo.availablePrinters()]
+    except Exception:
+        names = []
+    for extra in _windows_printers():
+        if extra not in names:
+            names.append(extra)
+    default = default_printer()
+    if default and default in names:
+        names.remove(default)
+        names.insert(0, default)
+    return names
 
 
 def default_printer():

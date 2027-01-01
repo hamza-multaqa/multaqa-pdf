@@ -104,6 +104,13 @@ class PrintDialog(QDialog):
         box.addWidget(self.printer_list)
         self.printer_note = label('', 'Meta')
         box.addWidget(self.printer_note)
+        refresh_row = QHBoxLayout()
+        refresh_row.addStretch(1)
+        self.refresh_printers_button = QPushButton('تحديث القائمة')
+        self.refresh_printers_button.setObjectName('Ghost')
+        self.refresh_printers_button.clicked.connect(self._reload_printers)
+        refresh_row.addWidget(self.refresh_printers_button)
+        box.addLayout(refresh_row)
         box.addSpacing(6)
 
         box.addWidget(Divider())
@@ -193,17 +200,31 @@ class PrintDialog(QDialog):
         box.addLayout(grid)
 
         box.addWidget(Divider())
-        box.addWidget(label('خدمات المكتبة (تُضاف لكل نسخة)', 'FieldLabel'))
+        box.addWidget(label('خدمات المكتبة الإضافية', 'FieldLabel'))
         services_grid = QGridLayout()
-        services_grid.setHorizontalSpacing(14)
+        services_grid.setHorizontalSpacing(18)
         services_grid.setVerticalSpacing(6)
         self.service_boxes = {}
         for position, (key, name, price) in enumerate(printjob.SERVICES):
-            mark = f'+{price:,} د.ع' if price else 'مجاناً'
-            box_mark = QCheckBox(f'{name}  {mark}')
-            self.service_boxes[key] = box_mark
-            box_mark.toggled.connect(self._refresh)
-            services_grid.addWidget(box_mark, position // 3, position % 3)
+            row_widget = QWidget()
+            row_box = QHBoxLayout(row_widget)
+            row_box.setContentsMargins(0, 0, 0, 0)
+            row_box.setSpacing(8)
+            mark = QCheckBox(name)
+            mark.setStyleSheet(
+                f'QCheckBox {{ color: {theme.TEXT}; spacing: 8px; }}'
+                f'QCheckBox::indicator {{ width: 15px; height: 15px; border-radius: 3px;'
+                f' border: 1px solid {theme.EDGE}; background: {theme.PANEL_2}; }}'
+                f'QCheckBox::indicator:checked {{ background: {theme.ACCENT};'
+                f' border: 1px solid {theme.ACCENT_HOT}; }}')
+            mark.toggled.connect(self._refresh)
+            self.service_boxes[key] = mark
+            row_box.addWidget(mark)
+            row_box.addStretch(1)
+            row_box.addWidget(label(f'+{price:,}' if price else 'مجاني', 'Num'))
+            services_grid.addWidget(row_widget, position // 2, position % 2)
+        services_grid.setColumnStretch(0, 1)
+        services_grid.setColumnStretch(1, 1)
         box.addLayout(services_grid)
 
         options_row = QHBoxLayout()
@@ -262,11 +283,8 @@ class PrintDialog(QDialog):
         self.summary_rows = {}
         self._service_row_widgets = {}
         for row, (key, title) in enumerate([
-                ('ink', 'نوع الحبر'), ('pages', 'الصفحات المختارة'),
-                ('sides', 'الأوجه المستخرجة'),
                 ('charged', 'الأوراق المحسوبة'),
-                ('spiral', 'تغليف حلزوني'), ('cover', 'غلاف'), ('press_a5', 'كبس A5'),
-                ('press', 'كبس حراري أو دبوس'), ('stamp', 'ختم'), ('numbering', 'ترقيم')]):
+                ('spiral', 'سبايرول'), ('press', 'كبس')]):
             name = label(title, 'Meta')
             value = label('—', 'Num')
             value.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
@@ -391,6 +409,41 @@ class PrintDialog(QDialog):
             return ''
         return item.data(Qt.UserRole) or item.text()
 
+    def showEvent(self, event):
+        super().showEvent(event)
+        if not getattr(self, '_shown_once', False):
+            self._shown_once = True
+            self._reload_printers()
+
+    def _reload_printers(self):
+        """يعيد قراءة طابعات ويندوز: طابعة تُضاف بعد فتح البرنامج تظهر هنا."""
+        current = self._printer_name()
+        printers = printjob.available_printers()
+        self._has_printers = bool(printers)
+        default_name = printjob.default_printer()
+        wanted = current if current in printers else (self.settings.get('printer')
+                                                      or default_name)
+        self.printer_list.blockSignals(True)
+        self.printer_list.clear()
+        for name in printers:
+            text = name + ('  ·  الافتراضية' if name == default_name else '')
+            item = QListWidgetItem(text)
+            item.setData(Qt.UserRole, name)
+            item.setIcon(icons.icon('print', 15, theme.MUTED))
+            self.printer_list.addItem(item)
+            if name == wanted:
+                self.printer_list.setCurrentItem(item)
+        self.printer_list.blockSignals(False)
+        if printers and self.printer_list.currentRow() < 0:
+            self.printer_list.setCurrentRow(0)
+        if not printers:
+            self.printer_list.addItem('ما لكيت طابعة مثبتة')
+            self.printer_note.setText('وصل طابعة وشغّلها، بعدين اضغط «تحديث القائمة».')
+        else:
+            self.printer_note.setText(f'{len(printers)} طابعة مثبتة')
+        self.printer_list.setEnabled(bool(printers))
+        self._refresh()
+
     def _printer_changed(self, row):
         name = self._printer_name() if row >= 0 else ''
         current = self.paper_box.currentText()
@@ -441,18 +494,13 @@ class PrintDialog(QDialog):
         self.doc_meta.setText(
             f'{self.document.page_count()} صفحة · {self.paper_box.currentText()} · '
             f'{dict(SIDES_OPTIONS).get(sides_key, "—")}')
-        self.summary_rows['ink'].setText(
-            'ملون' if cost.ink == 'colour' else 'أسود')
-        self.summary_rows['pages'].setText(f'{len(pages)} من {self.document.page_count()}')
-        self.summary_rows['sides'].setText(f'{cost.sides} وجه')
-        self.summary_rows['charged'].setText(f'{cost.charged} ورقة × {cost.unit_rate:,} = {cost.sheets_total:,} د.ع')
-        for key in ('spiral', 'cover', 'press_a5', 'press', 'stamp', 'numbering'):
+        self.summary_rows['charged'].setText(f'{cost.charged} ورقة')
+        for key in ('spiral', 'press'):
             chosen = self.service_boxes[key].isChecked()
             row_name, row_value = self._service_row_widgets[key]
             row_name.setVisible(chosen)
             row_value.setVisible(chosen)
-            amount = getattr(cost, key)
-            row_value.setText(f'{amount:,} د.ع' if amount else 'مجاناً')
+            row_value.setText(f'{getattr(cost, key):,} د.ع')
         self.total_label.setText(f'{cost.total:,}')
 
         error = ''
@@ -588,18 +636,12 @@ class PrintDialog(QDialog):
             'file': self.document.path,
             'spiral': self.cost.spiral,
             'press': self.cost.press,
-            'cover': self.cost.cover,
-            'press_a5': self.cost.press_a5,
-            'stamp': self.cost.stamp,
-            'numbering': self.cost.numbering,
             'ink': self.cost.ink,
         }
         self.sales.log(record['title'], record['pages'], record['sheets'], record['copies'],
                        record['unit_price'], record['total'], mode=record['mode'],
                        paper=record['paper'], printer=record['printer'], file=record['file'],
-                       spiral=record['spiral'], press=record['press'], cover=record['cover'],
-                       press_a5=record['press_a5'], stamp=record['stamp'],
-                       numbering=record['numbering'], ink=record['ink'])
+                       spiral=record['spiral'], press=record['press'], ink=record['ink'])
         self.printed.emit(record)
         self.accept()
 
