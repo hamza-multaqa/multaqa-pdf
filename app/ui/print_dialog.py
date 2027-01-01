@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFrame, QGridLayou
                                QLabel, QLineEdit, QMenu, QMessageBox, QProgressDialog,
                                QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
 
-from .. import icons, printjob, theme
+from .. import icons, mediatype, printjob, theme
 from ..printjob import Cost, RangeError
 from .widgets import Combo, Divider, Segmented, label
 
@@ -245,7 +245,21 @@ class PrintDialog(QDialog):
             services_row.addWidget(empty, 1)
         box.addLayout(services_row)
 
-        # ٧) إعدادات أكثر: الورق والصفحات والجودة والقياس والوجهين ونافذة النظام
+        # ٧) نوع الورق: ظاهر دايماً بالخيارات الرئيسية، فوق «إعدادات أكثر»
+        #    (يعني فوق «مقاس الورق» مباشرة) حتى يوصل له بلا ما يفتح شي
+        media_row = QHBoxLayout()
+        media_row.setSpacing(theme.SPACE_SM)
+        media_row.addWidget(self._field('نوع الورق'))
+        self.media = Combo([(key, name) for key, name in mediatype.BASE_TYPES], 'plain')
+        self.media.setMinimumHeight(38)
+        self.media.setMinimumWidth(210)
+        self.media.setMaximumWidth(240)
+        self.media.changed.connect(self._refresh)
+        media_row.addWidget(self.media)
+        media_row.addStretch(1)
+        box.addLayout(media_row)
+
+        # ٨) إعدادات أكثر: الورق والصفحات والجودة والقياس والوجهين ونافذة النظام
         self.more_toggle = QPushButton()
         self.more_toggle.setObjectName('Ghost')
         self.more_toggle.setCheckable(True)
@@ -438,23 +452,24 @@ class PrintDialog(QDialog):
             return
         from PySide6.QtPrintSupport import QPrintDialog
         from .. import printing
-        printer = printing.make_printer(self.document.path, self._printer, self._paper_name(),
-                                        self.orientation.value() == 'landscape',
-                                        self.sides.value() or 'single', self.copies.value())
-        dialog = QPrintDialog(printer, self)
-        dialog.setWindowTitle('طباعة — نافذة النظام')
-        if dialog.exec() != QDialog.Accepted:
-            return
-        try:
-            area = printjob.side_area(printer, self._quality_dpi())
-            pages = printjob._SideImages(self.document, list(self._sides), area,
-                                         self.auto_rotate.isChecked(),
-                                         self._scale_mode(), self._scale_value(),
-                                         dpi=self._quality_dpi())
-            sent = printing.send_pages(printer, pages)
-        except Exception as error:
-            QMessageBox.critical(self, 'الطباعة ما كمّلت', f'خطأ بالطباعة: {error}')
-            return
+        with mediatype.applied(self._printer, self.media.value()):
+            printer = printing.make_printer(self.document.path, self._printer, self._paper_name(),
+                                            self.orientation.value() == 'landscape',
+                                            self.sides.value() or 'single', self.copies.value())
+            dialog = QPrintDialog(printer, self)
+            dialog.setWindowTitle('طباعة — نافذة النظام')
+            if dialog.exec() != QDialog.Accepted:
+                return
+            try:
+                area = printjob.side_area(printer, self._quality_dpi())
+                pages = printjob._SideImages(self.document, list(self._sides), area,
+                                             self.auto_rotate.isChecked(),
+                                             self._scale_mode(), self._scale_value(),
+                                             dpi=self._quality_dpi())
+                sent = printing.send_pages(printer, pages)
+            except Exception as error:
+                QMessageBox.critical(self, 'الطباعة ما كمّلت', f'خطأ بالطباعة: {error}')
+                return
         if sent:
             self._finish_ok()
 
@@ -586,6 +601,7 @@ class PrintDialog(QDialog):
         self._update_printer_card()
 
         self._rebuild_paper(self._printer)
+        self._rebuild_media(self._printer)
         self.rate.setValue(int(self.settings.get('price_per_sheet') or 40))
         self.copies.setValue(1)
         per = int(self.settings.get('pages_per_sheet') or 2)
@@ -626,6 +642,15 @@ class PrintDialog(QDialog):
         self.paper_sizes = sizes
         self.paper.set_options([(name, name) for name in sizes], current)
 
+    def _rebuild_media(self, printer_name):
+        """أنواع الورق من تعريف الطابعة: الخمسة الأساسية، وبعدها أي نوع زايد عندها."""
+        options = mediatype.available(printer_name)
+        keys = [key for key, _name in options]
+        current = self.settings.get('media_type') or 'plain'
+        if current not in keys:
+            current = 'plain' if 'plain' in keys else keys[0]
+        self.media.set_options(options, current)
+
     def _update_printer_card(self):
         if self._printer:
             self.printer_title.setText('ماكينة طباعة مثبتة')
@@ -659,6 +684,7 @@ class PrintDialog(QDialog):
         self._printer = self._printers[index]
         self._update_printer_card()
         self._rebuild_paper(self._printer)
+        self._rebuild_media(self._printer)
         self._refresh()
 
     def showEvent(self, event):
@@ -788,6 +814,7 @@ class PrintDialog(QDialog):
         self.settings.set('pages_per_sheet', 2 if (self.per_sheet.value() or '2') == '2' else 1)
         self.settings.set('sides', self.sides.value() or 'single')
         self.settings.set('quality_dpi', int(self.quality.value() or 300))
+        self.settings.set('media_type', self.media.value() or 'plain')
         self.settings.set('scale_mode', self._scale_mode())
         self.settings.set('scale_percent', self._scale_value())
         if self._printer:
@@ -825,7 +852,7 @@ class PrintDialog(QDialog):
             self.sides.value() or 'single', self.copies.value(),
             auto_rotate=self.auto_rotate.isChecked(),
             scale_mode=self._scale_mode(), scale_percent=self._scale_value(),
-            dpi=self._quality_dpi())
+            dpi=self._quality_dpi(), media_type=self.media.value())
         self.worker = worker
 
         def on_progress(done_count, count):

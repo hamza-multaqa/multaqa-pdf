@@ -11,7 +11,7 @@ from PySide6.QtCore import QMarginsF, QRectF, QSizeF, QThread, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPageLayout, QPageSize, QPdfWriter, QTransform
 from PySide6.QtPrintSupport import QPrinter, QPrinterInfo
 
-from . import printing
+from . import mediatype, printing
 from .doc import ARABIC_DIGITS
 
 PAPER_CHOICES = ['A4', 'A5', 'A3', 'Letter', 'Legal', 'B5', 'A6']
@@ -539,12 +539,13 @@ class PrintWorker(QThread):
 
     def __init__(self, document, sides, printer_name, paper, landscape, duplex, copies,
                  auto_rotate=True, parent=None, scale_mode='default', scale_percent=100,
-                 dpi=PRINT_DPI):
+                 dpi=PRINT_DPI, media_type=None):
         super().__init__(parent)
         self.document = document
         self.sides = sides
         self.printer_name = printer_name
         self.paper = paper
+        self.media_type = media_type
         self.landscape = landscape
         self.duplex = duplex
         self.copies = copies
@@ -562,19 +563,21 @@ class PrintWorker(QThread):
 
     def run(self):
         try:
-            printer = printing.make_printer(self.document.path, self.printer_name, self.paper,
-                                            self.landscape, self.duplex, self.copies)
-            if not printer.isValid():
-                self.failed.emit('الطابعة مو جاهزة — تأكد إنها موصولة ومختارة.')
-                return
-            area = side_area(printer, self.dpi)
-            pages = _SideImages(self.document, self.sides, area, self.auto_rotate,
-                                self.scale_mode, self.scale_percent, dpi=self.dpi)
-            progress = _Progress(self)
-            self._progress = progress
-            if self.cancelled:
-                progress.stopped = True
-            sent = printing.send_pages(printer, pages, progress)
+            # نوع الورق ينحط على الطابعة قبل بدء المهمة، وينرجع بعد ما تخلص
+            with mediatype.applied(self.printer_name, self.media_type):
+                printer = printing.make_printer(self.document.path, self.printer_name, self.paper,
+                                                self.landscape, self.duplex, self.copies)
+                if not printer.isValid():
+                    self.failed.emit('الطابعة مو جاهزة — تأكد إنها موصولة ومختارة.')
+                    return
+                area = side_area(printer, self.dpi)
+                pages = _SideImages(self.document, self.sides, area, self.auto_rotate,
+                                    self.scale_mode, self.scale_percent, dpi=self.dpi)
+                progress = _Progress(self)
+                self._progress = progress
+                if self.cancelled:
+                    progress.stopped = True
+                sent = printing.send_pages(printer, pages, progress)
             self.finished_ok.emit(bool(sent))
         except Exception as error:
             self.failed.emit(f'خطأ بالطباعة: {error}')
