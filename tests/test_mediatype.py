@@ -12,7 +12,7 @@ from app import mediatype  # noqa: E402
 class MediaTypeTest(unittest.TestCase):
     def test_base_labels_and_order(self):
         labels = [name for _key, name in mediatype.BASE_TYPES]
-        self.assertEqual(labels, ['عادي', 'سميك', 'لامع', 'فوتوغرافي', 'ملصقات'])
+        self.assertEqual(labels, ['Plain', 'Thick', 'Glossy', 'Photo', 'Labels'])
 
     def test_matching_driver_names(self):
         cases = {

@@ -16,11 +16,11 @@ from contextlib import contextmanager
 
 # الأنواع الأساسية اللي تطلع دايماً وبالترتيب المطلوب
 BASE_TYPES = [
-    ('plain', 'عادي'),
-    ('thick', 'سميك'),
-    ('glossy', 'لامع'),
-    ('photo', 'فوتوغرافي'),
-    ('labels', 'ملصقات'),
+    ('plain', 'Plain'),
+    ('thick', 'Thick'),
+    ('glossy', 'Glossy'),
+    ('photo', 'Photo'),
+    ('labels', 'Labels'),
 ]
 
 # مطابقة أسماء تعريف الطابعة مع الأنواع الأساسية (عربي وإنكليزي).

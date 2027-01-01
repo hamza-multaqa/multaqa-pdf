@@ -14,10 +14,10 @@ from ..printjob import Cost, RangeError
 from .widgets import Combo, Divider, Segmented, label
 
 SIDES_OPTIONS = [
-    ('duplex_long', 'وجهين — قلب طويل'),
-    ('duplex_short', 'وجهين — قلب قصير'),
-    ('single', 'وجه واحد'),
-    ('manual', 'وجهين — قلب يدوي'),
+    ('duplex_long', 'Two-sided (long edge)'),
+    ('duplex_short', 'Two-sided (short edge)'),
+    ('single', 'One-sided'),
+    ('manual', 'Two-sided (manual)'),
 ]
 
 RANGE_OPTIONS = [
@@ -26,7 +26,7 @@ RANGE_OPTIONS = [
     ('range', 'نطاق مخصص'),
 ]
 
-QUALITY_OPTIONS = [('400', 'أعلى (400)'), ('300', 'عالية (300)'), ('200', 'عادية (200)')]
+QUALITY_OPTIONS = [('400', 'Best (400 dpi)'), ('300', 'High (300 dpi)'), ('200', 'Normal (200 dpi)')]
 
 
 class PrintDialog(QDialog):
@@ -286,7 +286,7 @@ class PrintDialog(QDialog):
         self.paper = Combo([('A4', 'A4')], 'A4')
         self.sides = Combo(SIDES_OPTIONS, 'duplex_long')
         self.quality = Combo(QUALITY_OPTIONS, '300')
-        self.per_sheet = Combo([('1', 'صفحة واحدة'), ('2', 'صفحتان')], '2')
+        self.per_sheet = Combo([('1', '1'), ('2', '2')], '2')
         self.scale = Combo(printjob.SCALE_OPTIONS, 'default')
         self.scale_percent = QSpinBox()
         self.scale_percent.setRange(10, 400)

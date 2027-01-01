@@ -259,10 +259,10 @@ def estimate(pages, pages_per_sheet=2, copies=1, rate=40, duplex=True, booklet=F
 
 # --------------------------------------------------------------- الرسم على الورق
 SCALE_OPTIONS = [
-    ('default', 'افتراضي'),
-    ('printable', 'ملاءمة منطقة الطباعة'),
-    ('paper', 'ملاءمة الورقة'),
-    ('custom', 'مخصص'),
+    ('default', 'Default'),
+    ('printable', 'Fit to printable area'),
+    ('paper', 'Fit to paper'),
+    ('custom', 'Custom'),
 ]
 
 
