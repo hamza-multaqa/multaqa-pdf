@@ -262,7 +262,7 @@ class SalesWindow(QDialog):
         text = QVBoxLayout()
         text.setSpacing(2)
         title = QLabel(Path(str(row.get('file') or '')).name or row.get('title') or '—')
-        title.setStyleSheet(f'font-size: 13px; font-weight: bold; color: {theme.TEXT};')
+        title.setStyleSheet(f'font-size: {theme.fs(13)}px; font-weight: bold; color: {theme.TEXT};')
         title.setText(row.get('title') or '—')
         sub_bits = [_stamp(row.get('at'))]
         if int(row.get('copies') or 1) > 1:
@@ -271,7 +271,7 @@ class SalesWindow(QDialog):
         if mode:
             sub_bits.append(mode)
         sub = QLabel(' · '.join(sub_bits))
-        sub.setStyleSheet(f'font-size: 11px; color: {theme.MUTED};')
+        sub.setStyleSheet(f'font-size: {theme.fs(11)}px; color: {theme.MUTED};')
         text.addWidget(title)
         text.addWidget(sub)
         holder = QWidget()
@@ -292,7 +292,7 @@ class SalesWindow(QDialog):
         widget.setAlignment(Qt.AlignRight | Qt.AlignVCenter | Qt.AlignAbsolute)
         color = theme.GOLD if gold else theme.TEXT
         weight = 'bold' if gold else 'normal'
-        widget.setStyleSheet(f'font-size: 13px; color: {color}; font-weight: {weight};')
+        widget.setStyleSheet(f'font-size: {theme.fs(13)}px; color: {color}; font-weight: {weight};')
         return widget
 
     def _services_cell(self, row, names):
@@ -307,7 +307,7 @@ class SalesWindow(QDialog):
                 chips.append(names.get(key) or key)
         if not chips:
             empty = QLabel('—')
-            empty.setStyleSheet(f'color: {theme.DIM}; font-size: 12px;')
+            empty.setStyleSheet(f'color: {theme.DIM}; font-size: {theme.fs(12)}px;')
             box.addWidget(empty)
             box.addStretch(1)
             return holder

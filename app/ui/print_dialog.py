@@ -50,7 +50,7 @@ class PrintDialog(QDialog):
         self.setStyleSheet(theme.sheet())
         # قيم القوائم بهذي الشاشة: خط أكبر وأبيض واضح — كانت ١٢ كريمي على الداكن
         # فكانت صعبة القراية. النطاق هذي الشاشة بس، وباقي الشاشات ما تتغيّر.
-        value_size = int(round(14 * theme.FONT_SCALE))
+        value_size = theme.fs(15)
         self.setStyleSheet(theme.sheet() + f"""
         QComboBox#Combo, QComboBox {{ color: #FFFFFF; font-size: {value_size}px; }}
         QComboBox#Combo QAbstractItemView, QComboBox QAbstractItemView {{
@@ -135,7 +135,7 @@ class PrintDialog(QDialog):
         printer_text.setSpacing(2)
         self.printer_title = label('ماكينة طباعة مثبتة', 'Body')
         self.printer_title.setStyleSheet(
-            f'font-size: 14px; font-weight: bold; color: {theme.TEXT};')
+            f'font-size: {theme.fs(14)}px; font-weight: bold; color: {theme.TEXT};')
         self.printer_title.setAlignment(Qt.AlignRight | Qt.AlignAbsolute)
         self.printer_note = label('', 'Meta')
         self.printer_note.setAlignment(Qt.AlignRight | Qt.AlignAbsolute)
@@ -204,7 +204,7 @@ class PrintDialog(QDialog):
         self.copies.setAlignment(Qt.AlignCenter)
         self.copies.setButtonSymbols(QSpinBox.NoButtons)
         self.copies.setStyleSheet('QSpinBox { background: transparent; border: none;'
-                                  ' font-size: 15px; }')
+                                  ' font-size: {theme.fs(15)}px; }')
         self.copies.valueChanged.connect(self._refresh)
         plus = QPushButton()
         plus.setObjectName('Ghost')
@@ -665,10 +665,10 @@ class PrintDialog(QDialog):
             self.printer_title.setText('ماكينة طباعة مثبتة')
             self.printer_note.setText(
                 f'{self._printer} — جاهزة · ورق {self.settings.get("paper") or "A4"} · ملون')
-            self.printer_note.setStyleSheet(f'font-size: 12px; color: {theme.TEXT};')
+            self.printer_note.setStyleSheet(f'font-size: {theme.fs(12)}px; color: {theme.TEXT};')
         else:
             self.printer_note.setText('ما لكيت طابعة مثبتة — وصل طابعة وشغّلها')
-            self.printer_note.setStyleSheet(f'font-size: 12px; color: {theme.GOLD};')
+            self.printer_note.setStyleSheet(f'font-size: {theme.fs(12)}px; color: {theme.GOLD};')
         self.printer_card.setCursor(Qt.PointingHandCursor if self._printers else Qt.ArrowCursor)
 
     def _pick_printer(self, event):

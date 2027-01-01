@@ -55,7 +55,7 @@ class TabChip(QFrame):
             self.setStyleSheet(
                 f'QFrame#DocTab {{ background: {theme.ACCENT};'
                 f' border: 1px solid {theme.ACCENT_HOT}; border-radius: 10px; }}'
-                f'QLabel#TabName {{ color: #FFF3E6; font-size: 12px; font-weight: bold; }}'
+                f'QLabel#TabName {{ color: #FFF3E6; font-size: {theme.fs(12)}px; font-weight: bold; }}'
                 f'QPushButton#TabClose {{ background: transparent; border: none;'
                 f' border-radius: 11px; }}'
                 f'QPushButton#TabClose:hover {{ background: rgba(255,255,255,0.20); }}'
@@ -65,7 +65,7 @@ class TabChip(QFrame):
             self.setStyleSheet(
                 f'QFrame#DocTab {{ background: {theme.PANEL_2};'
                 f' border: 1px solid {theme.EDGE_SOFT}; border-radius: 10px; }}'
-                f'QLabel#TabName {{ color: {theme.MUTED}; font-size: 12px; }}'
+                f'QLabel#TabName {{ color: {theme.MUTED}; font-size: {theme.fs(12)}px; }}'
                 f'QPushButton#TabClose {{ background: transparent; border: none;'
                 f' border-radius: 11px; }}'
                 f'QPushButton#TabClose:hover {{ background: rgba(255,255,255,0.10); }}'

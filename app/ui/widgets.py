@@ -42,7 +42,7 @@ class TextIconButton(QPushButton):
         if primary:
             # الطباعة هي أهم زر بالبرنامج: أعرض وأكبر من الباقي
             self.setStyleSheet(
-                'QPushButton { padding: 10px 22px; font-size: 15px; border-radius: 12px; }')
+                'QPushButton { padding: 10px 22px; font-size: {theme.fs(15)}px; border-radius: 12px; }')
 
 
 def open_full(dialog, parent):
@@ -170,7 +170,7 @@ class Toast(QLabel):
         self.setAlignment(Qt.AlignCenter)
         self.setStyleSheet(
             f'background: {theme.PANEL_2}; border: 1px solid {theme.ACCENT_HOT};'
-            f'border-radius: 12px; padding: 10px 18px; font-size: 13px; color: {theme.TEXT};')
+            f'border-radius: 12px; padding: 10px 18px; font-size: {theme.fs(13)}px; color: {theme.TEXT};')
         self.hide()
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
@@ -297,7 +297,7 @@ def big_number(value, currency='د.ع'):
     number = QLabel(f'{value:,}' if isinstance(value, int) else str(value))
     number.setObjectName('BigPrice')
     currency_label = QLabel(currency)
-    currency_label.setStyleSheet(f'color: {theme.GOLD}; font-size: 13px; padding-bottom: 6px;')
+    currency_label.setStyleSheet(f'color: {theme.GOLD}; font-size: {theme.fs(13)}px; padding-bottom: 6px;')
     row.addWidget(number)
     row.addWidget(currency_label, 0, Qt.AlignBottom)
     row.addStretch(1)

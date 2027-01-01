@@ -169,7 +169,7 @@ class MainWindow(QWidget):
         mark.setFixedSize(28, 28)
         mark.setAlignment(Qt.AlignCenter)
         mark.setStyleSheet(f'background: {theme.ACCENT}; border-radius: 9px;'
-                           f' color: #FFF3E6; font-size: 15px; font-weight: bold;')
+                           f' color: #FFF3E6; font-size: {theme.fs(15)}px; font-weight: bold;')
         self.header.right.addWidget(label('Multaqa PDF', 'AppName'))
         self.header.right.addWidget(mark)
         self.header.right.addSpacing(4)

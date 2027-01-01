@@ -272,7 +272,7 @@ class TextDialog(QDialog):
         self.current.setAlignment(Qt.AlignRight | Qt.AlignTop | Qt.AlignAbsolute)
         self.current.setStyleSheet(
             f'background: {theme.INSET}; border: 1px solid {theme.EDGE_SOFT};'
-            f'border-radius: 14px; padding: 12px 14px; color: {theme.TEXT}; font-size: 13px;')
+            f'border-radius: 14px; padding: 12px 14px; color: {theme.TEXT}; font-size: {theme.fs(13)}px;')
         box.addWidget(self.current)
 
         self.info = label('ما فيه تحديد بعد.', 'Meta', wrap=True)

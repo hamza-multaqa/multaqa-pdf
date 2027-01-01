@@ -65,12 +65,12 @@ class ThumbCard(QFrame):
             self.setStyleSheet(
                 f'QFrame#ThumbCard {{ background: rgba(142,18,54,0.20);'
                 f' border: 2px solid {theme.ACCENT_HOT}; border-radius: 12px; }}')
-            self.number.setStyleSheet(f'color: {theme.GOLD}; font-size: 11px;')
+            self.number.setStyleSheet(f'color: {theme.GOLD}; font-size: {theme.fs(11)}px;')
         else:
             self.setStyleSheet(
                 'QFrame#ThumbCard { background: transparent; border: 2px solid transparent;'
                 ' border-radius: 12px; }')
-            self.number.setStyleSheet(f'color: {theme.MUTED}; font-size: 11px;')
+            self.number.setStyleSheet(f'color: {theme.MUTED}; font-size: {theme.fs(11)}px;')
 
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:

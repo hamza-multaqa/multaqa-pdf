@@ -73,7 +73,7 @@ def main():
     # شكل البرنامج كما اختاره المستخدم: الخط وحجمه ولون الأيقونات
     prefs.apply(settings)
     font = QFont(theme.FONT)
-    font.setPointSizeF(11.0 * theme.FONT_SCALE)
+    font.setPointSizeF(11.0 * theme.FONT_SCALE * theme.BASE_SCALE)
     # خطوط حادة: تلميح كامل (hinting) مع تنعيم، مو خطوط ناعمة/مموّهة
     try:
         font.setHintingPreference(QFont.HintingPreference.PreferFullHinting)

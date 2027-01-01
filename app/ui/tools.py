@@ -52,7 +52,7 @@ class ToolTile(QFrame):
             self.soon.setStyleSheet(
                 f'background: rgba(233,185,73,0.14); color: {theme.GOLD};'
                 f'border: 1px solid rgba(233,185,73,0.30); border-radius: 8px;'
-                f'font-size: 9.5px; padding: 1px 6px;')
+                f'font-size: {theme.fs(9.5)}px; padding: 1px 6px;')
             self.soon.adjustSize()
 
     def resizeEvent(self, event):
@@ -137,7 +137,7 @@ class ToolsPanel(QWidget):
         self.print_button.setMinimumHeight(56)
         self.print_button.setCursor(Qt.PointingHandCursor)
         self.print_button.setStyleSheet(
-            'QPushButton { font-size: 17px; font-weight: bold; border-radius: 16px; padding: 12px; }')
+            'QPushButton { font-size: {theme.fs(17)}px; font-weight: bold; border-radius: 16px; padding: 12px; }')
         self.print_button.clicked.connect(self.print_requested)
         body_box.addWidget(self.print_button)
 
