@@ -41,11 +41,32 @@ ADDON_MODE = 'copy'
 PRINT_DPI = 300
 
 
-def side_area(printer, dpi=PRINT_DPI):
-    """مقاس صورة الوجه بالبكسل بكثافة الطباعة المختارة (مو كثافة الطابعة)."""
-    rect = printer.pageLayout().paintRectPixels(printer.resolution())
+def _layout_rect(printer, full=False):
+    """مستطيل الورقة أو مساحة الطباعة بالبكسل الأصلي للطابعة."""
+    layout = printer.pageLayout()
+    if full and hasattr(layout, 'fullRectPixels'):
+        return layout.fullRectPixels(printer.resolution())
+    return layout.paintRectPixels(printer.resolution())
+
+
+def _scaled(rect, printer, dpi):
     factor = float(dpi) / max(1, printer.resolution())
     return QSizeF(max(1.0, rect.width() * factor), max(1.0, rect.height() * factor))
+
+
+def side_area(printer, dpi=PRINT_DPI):
+    """مقاس صورة الوجه = الورقة كاملة، بكثافة الطباعة المختارة.
+
+    كروم يرسم صفحة الـPDF على الورقة كاملة (مو على مساحة الطباعة الضيقة):
+    صفحة A4 على ورق A4 تطلع ١٠٠٪ بلا فراغات، وأطراف الصفحة تنقص بس بمقدار
+    هامش الطابعة نفسه — نفس اللي يصير بكروم بالضبط.
+    """
+    return _scaled(_layout_rect(printer, full=True), printer, dpi)
+
+
+def printable_area(printer, dpi=PRINT_DPI):
+    """مقاس مساحة الطباعة الحقيقية للطابعة (الورقة ناقص هوامش الجهاز)."""
+    return _scaled(_layout_rect(printer, full=False), printer, dpi)
 
 SIDES_LABELS = {
     'single': 'وجه واحد',
@@ -267,7 +288,8 @@ SCALE_OPTIONS = [
 
 
 def _page_image(document, index, cell_w, cell_h, auto_rotate=True, max_scale=8.0,
-                scale_mode='default', scale_percent=100, natural_scale=None):
+                scale_mode='default', scale_percent=100, natural_scale=None,
+                printable=None):
     """يرسم صفحة بحجمها المطلوب (بكسل)، مع تدوير تلقائي إذا كان الاتجاه معاكساً.
 
     natural_scale = كم بكسل بالنقطة الوحدة إذا طبعت الصفحة بحجمها الطبيعي
@@ -280,6 +302,13 @@ def _page_image(document, index, cell_w, cell_h, auto_rotate=True, max_scale=8.0
     fit = min(max(1.0, cell_w - 1.0) / max(1.0, target_w),
               max(1.0, cell_h - 1.0) / max(1.0, target_h))
     natural = fit if not natural_scale else float(natural_scale)
+    # مساحة الطباعة أضيق من الورقة (هوامش الجهاز). «ملاءمة منطقة الطباعة» هي
+    # الوحيدة اللي تستخدمها — باقي الأوضاع ترسم على الورقة مثل كروم.
+    if printable is not None and printable.width() > 1 and printable.height() > 1:
+        printable_fit = min(printable.width() / max(1.0, target_w),
+                            printable.height() / max(1.0, target_h))
+    else:
+        printable_fit = fit
     # قاعدة ثابتة: الصفحة كاملة دايماً داخل الورقة. أي وضع يقصّر القياس على «fit»
     # حتى ما ينقص طرف من أي جهة — حتى «ملاءمة الورقة» و«المخصص» ما يقصّون.
     if scale_mode == 'paper':
@@ -287,7 +316,7 @@ def _page_image(document, index, cell_w, cell_h, auto_rotate=True, max_scale=8.0
         scale = fit
     elif scale_mode == 'printable':
         # ملاءمة منطقة الطباعة: تتكبّر أو تتقلّص لتملأ المنطقة القابلة للطباعة
-        scale = fit
+        scale = printable_fit
     elif scale_mode == 'custom':
         try:
             factor = max(10, min(400, int(scale_percent))) / 100.0
@@ -295,7 +324,9 @@ def _page_image(document, index, cell_w, cell_h, auto_rotate=True, max_scale=8.0
             factor = 1.0
         scale = min(fit, natural * factor)
     else:
-        # افتراضي: الحجم الطبيعي إذا يسع الورقة، وإذا كان أكبر يتقلّص لينسع
+        # افتراضي (نفس كروم): الصفحة بحجمها الطبيعي ١٠٠٪ — وصفحة A4 على ورق A4
+        # تطلع مطابقة للأصل بلا فراغات. تتقلّص بس إذا كانت أكبر من الورقة،
+        # فما ينقص طرف من أي جهة.
         scale = min(fit, natural)
     # بدون حد أدنى عالي: الحد القديم (0.2) كان يكسر الصفحات الكبيرة على خانات
     # صغيرة (شرائح 16:9 بمعاينة الملخص) فتنقص من الطرفين.
@@ -343,7 +374,8 @@ def sheet_cells(document, side, rect, gap=8.0):
 
 
 def compose_side(painter, document, side, rect, auto_rotate=True, gap=8.0, frame=False,
-                 scale_mode='default', scale_percent=100, natural_scale=None):
+                 scale_mode='default', scale_percent=100, natural_scale=None,
+                 printable=None):
     """يرسم وجه واحد: الصفحات موزعة على خانات متساوية داخل rect (بالبكسل)."""
     cells = len(side)
     if not cells:
@@ -354,7 +386,7 @@ def compose_side(painter, document, side, rect, auto_rotate=True, gap=8.0, frame
             continue
         image = _page_image(document, index, box.width(), box.height(), auto_rotate,
                             scale_mode=scale_mode, scale_percent=scale_percent,
-                            natural_scale=natural_scale)
+                            natural_scale=natural_scale, printable=printable)
         # الحجم المرسوم = حجم الصورة نفسها (القياس صار داخل _page_image)،
         # وتنقص الأطراف الزايدة بدل ما ترجع تتلاءم مع الخانة.
         left = box.x() + (box.width() - image.width()) / 2
@@ -497,10 +529,11 @@ class _SideImages:
     """الصور تُحضّر عند الطلب: صفحة واحدة بالذاكرة بدل 96 صورة A4 مرة وحدة."""
 
     def __init__(self, document, sides, area, auto_rotate, scale_mode='default',
-                 scale_percent=100, dpi=PRINT_DPI):
+                 scale_percent=100, dpi=PRINT_DPI, printable=None):
         self.document = document
         self.sides = sides
         self.area = area
+        self.printable = printable
         self.auto_rotate = auto_rotate
         self.scale_mode = scale_mode
         self.scale_percent = scale_percent
@@ -519,7 +552,7 @@ class _SideImages:
                          QRectF(0, 0, self.area.width(), self.area.height()),
                          self.auto_rotate, scale_mode=self.scale_mode,
                          scale_percent=self.scale_percent,
-                         natural_scale=self.natural_scale)
+                         natural_scale=self.natural_scale, printable=self.printable)
         finally:
             painter.end()
         return image
@@ -577,8 +610,10 @@ class PrintWorker(QThread):
                     self.failed.emit('الطابعة مو جاهزة — تأكد إنها موصولة ومختارة.')
                     return
                 area = side_area(printer, self.dpi)
+                printable = printable_area(printer, self.dpi)
                 pages = _SideImages(self.document, self.sides, area, self.auto_rotate,
-                                    self.scale_mode, self.scale_percent, dpi=self.dpi)
+                                    self.scale_mode, self.scale_percent, dpi=self.dpi,
+                                    printable=printable)
                 progress = _Progress(self)
                 self._progress = progress
                 if self.cancelled:
@@ -597,12 +632,16 @@ def export_sides_to_pdf(document, sides, target, paper='A4', landscape=True, aut
     writer.setResolution(150)
     painter = QPainter(writer)
     try:
-        rect = writer.pageLayout().paintRectPixels(writer.resolution())
+        layout = writer.pageLayout()
+        rect = layout.fullRectPixels(writer.resolution())
+        printable = _scaled(layout.paintRectPixels(writer.resolution()), writer,
+                            writer.resolution())
         for position, side in enumerate(sides):
             if position:
                 writer.newPage()
-            compose_side(painter, document, side, QRectF(rect), auto_rotate,
-                         natural_scale=writer.resolution() / 72.0)
+            compose_side(painter, document, side, QRectF(0, 0, rect.width(), rect.height()),
+                         auto_rotate, natural_scale=writer.resolution() / 72.0,
+                         printable=printable)
     finally:
         painter.end()
     return target

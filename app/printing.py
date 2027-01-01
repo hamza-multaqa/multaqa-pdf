@@ -49,7 +49,9 @@ def send_pages(printer, pages, progress=None):
     painter = QPainter(printer)
     if not painter.isActive():
         raise RuntimeError('تعذّر بدء مهمة الطباعة على هذي الطابعة.')
-    area = printer.pageLayout().paintRectPixels(printer.resolution())
+    layout = printer.pageLayout()
+    area = (layout.fullRectPixels(printer.resolution())
+            if hasattr(layout, 'fullRectPixels') else layout.paintRectPixels(printer.resolution()))
     sent = 0
     try:
         for index, data in enumerate(pages):
@@ -66,8 +68,8 @@ def send_pages(printer, pages, progress=None):
                 image.fill(0xFFFFFFFF)
             scale = min(area.width() / image.width(), area.height() / image.height())
             width, height = image.width() * scale, image.height() * scale
-            painter.drawImage(QRectF(area.x() + (area.width() - width) / 2,
-                                     area.y() + (area.height() - height) / 2,
+            painter.drawImage(QRectF((area.width() - width) / 2,
+                                     (area.height() - height) / 2,
                                      width, height), image)
             sent += 1
             if progress is not None:
@@ -90,7 +92,7 @@ def make_printer(path, printer_name='', paper='A4', landscape=None, mode='duplex
                                    else QPageLayout.Orientation.Portrait)
     printer.setDuplex(duplex_mode(mode))
     printer.setCopyCount(max(1, int(copies)))
-    printer.setFullPage(False)
+    printer.setFullPage(True)      # نرسم على الورقة كاملة مثل كروم
     return printer
 
 
