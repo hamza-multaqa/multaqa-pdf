@@ -25,10 +25,6 @@ CREATE TABLE IF NOT EXISTS sales (
     printer TEXT,
     spiral INTEGER DEFAULT 0,
     press INTEGER DEFAULT 0,
-    cover INTEGER DEFAULT 0,
-    press_a5 INTEGER DEFAULT 0,
-    stamp INTEGER DEFAULT 0,
-    numbering INTEGER DEFAULT 0,
     ink TEXT
 );
 CREATE INDEX IF NOT EXISTS sales_at ON sales(at);
@@ -49,13 +45,42 @@ class SalesLog:
             self.ok = False
             self.error = str(error)
 
-    @staticmethod
-    def _upgrade(db):
-        """قواعد قديمة ما فيها أعمدة الإضافات: نضيفها بدل ما نفقد السجل."""
+    FINAL_COLUMNS = ('id', 'at', 'title', 'file', 'pages', 'sheets', 'copies',
+                     'unit_price', 'total', 'mode', 'paper', 'printer', 'spiral', 'press', 'ink')
+
+    @classmethod
+    def _upgrade(cls, db):
+        """يضيف الأعمدة الناقصة، ويحذف أعمدة الخدمات الملغاة بلا فقدان صفوف."""
         columns = {row[1] for row in db.execute('PRAGMA table_info(sales)')}
-        for name in ('spiral', 'press', 'cover', 'press_a5', 'stamp', 'numbering', 'ink'):
+        for name in ('spiral', 'press'):
             if name not in columns:
                 db.execute(f'ALTER TABLE sales ADD COLUMN {name} INTEGER DEFAULT 0')
+        if 'ink' not in columns:
+            db.execute('ALTER TABLE sales ADD COLUMN ink TEXT')
+        columns = {row[1] for row in db.execute('PRAGMA table_info(sales)')}
+        extra = columns - set(cls.FINAL_COLUMNS)
+        if extra:
+            shared = ', '.join(name for name in cls.FINAL_COLUMNS if name in columns)
+            db.execute('ALTER TABLE sales RENAME TO sales_old')
+            db.execute('''CREATE TABLE sales (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                at TEXT NOT NULL,
+                title TEXT NOT NULL,
+                file TEXT,
+                pages INTEGER NOT NULL,
+                sheets INTEGER NOT NULL,
+                copies INTEGER NOT NULL,
+                unit_price INTEGER NOT NULL,
+                total INTEGER NOT NULL,
+                mode TEXT,
+                paper TEXT,
+                printer TEXT,
+                spiral INTEGER DEFAULT 0,
+                press INTEGER DEFAULT 0,
+                ink TEXT
+            )''')
+            db.execute(f'INSERT INTO sales ({shared}) SELECT {shared} FROM sales_old')
+            db.execute('DROP TABLE sales_old')
 
     def _connect(self):
         connection = sqlite3.connect(str(self.path))
@@ -63,19 +88,17 @@ class SalesLog:
         return connection
 
     def log(self, title, pages, sheets, copies, unit_price, total, mode='', paper='',
-            printer='', file='', spiral=0, press=0, cover=0, press_a5=0,
-            stamp=0, numbering=0, ink=''):
+            printer='', file='', spiral=0, press=0, ink=''):
         """يسجل الطلب. يرجع رقم الصف، أو None إذا تعذر الحفظ."""
         try:
             with self._connect() as db:
                 cursor = db.execute(
                     'INSERT INTO sales (at, title, file, pages, sheets, copies, unit_price,'
-                    ' total, mode, paper, printer, spiral, press, cover, press_a5,'
-                    ' stamp, numbering, ink) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                    ' total, mode, paper, printer, spiral, press, ink)'
+                    ' VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
                     (datetime.now().isoformat(timespec='seconds'), title, file, int(pages),
                      int(sheets), int(copies), int(unit_price), int(total), mode, paper, printer,
-                     int(spiral), int(press), int(cover), int(press_a5),
-                     int(stamp), int(numbering), ink))
+                     int(spiral), int(press), ink))
                 return cursor.lastrowid
         except sqlite3.Error:
             return None

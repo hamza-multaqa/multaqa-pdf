@@ -199,6 +199,17 @@ class PrintDialog(QDialog):
         grid.setColumnStretch(2, 1)
         box.addLayout(grid)
 
+        # إعدادات الطباعة (مو خدمات): كتيّب وتدوير تلقائي — فوق قسم الخدمات
+        options_row = QHBoxLayout()
+        options_row.setSpacing(14)
+        self.booklet = QCheckBox('كتيّب (A5 على A4، خياطة وسطية)')
+        self.auto_rotate = QCheckBox('تدوير الصفحات تلقائياً')
+        self.auto_rotate.setChecked(True)
+        options_row.addWidget(self.booklet)
+        options_row.addWidget(self.auto_rotate)
+        options_row.addStretch(1)
+        box.addLayout(options_row)
+
         box.addWidget(Divider())
         box.addWidget(label('خدمات المكتبة الإضافية', 'FieldLabel'))
         services_grid = QGridLayout()
@@ -227,15 +238,6 @@ class PrintDialog(QDialog):
         services_grid.setColumnStretch(1, 1)
         box.addLayout(services_grid)
 
-        options_row = QHBoxLayout()
-        options_row.setSpacing(14)
-        self.booklet = QCheckBox('كتيّب (A5 على A4، خياطة وسطية)')
-        self.auto_rotate = QCheckBox('تدوير الصفحات تلقائياً')
-        self.auto_rotate.setChecked(True)
-        options_row.addWidget(self.booklet)
-        options_row.addWidget(self.auto_rotate)
-        options_row.addStretch(1)
-        box.addLayout(options_row)
         box.addStretch(1)
         return panel
 

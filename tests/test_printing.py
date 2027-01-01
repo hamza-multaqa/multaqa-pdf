@@ -273,3 +273,51 @@ class OwnerSheetRuleTest(unittest.TestCase):
         cost = printjob.estimate(200, 2, 1, 40, duplex=True)
         self.assertEqual(cost.charged, 100)
         self.assertEqual(cost.total, 4000)
+
+
+class SalesLogTest(unittest.TestCase):
+    """سجل المبيعات: العمودان الباقيان (سبايرول وكبس) وترقية القواعد القديمة."""
+
+    def test_logs_the_two_services(self):
+        import sqlite3
+        from app.sales import SalesLog
+        path = tempfile.mktemp(suffix='.db')
+        log = SalesLog(path)
+        row = log.log('كتاب', 100, 50, 1, 40, 3000, mode='duplex_long', paper='A4',
+                      printer='Epson', spiral=1000, press=500, ink='black')
+        self.assertIsNotNone(row)
+        db = sqlite3.connect(path)
+        try:
+            values = list(db.execute('SELECT sheets, total, spiral, press FROM sales'))[0]
+            columns = [item[1] for item in db.execute('PRAGMA table_info(sales)')]
+        finally:
+            db.close()
+        self.assertEqual(tuple(values), (50, 3000, 1000, 500))
+        self.assertIn('spiral', columns)
+        self.assertIn('press', columns)
+        for gone in ('cover', 'press_a5', 'stamp', 'numbering'):
+            self.assertNotIn(gone, columns)
+
+    def test_old_database_is_upgraded_without_losing_rows(self):
+        import sqlite3
+        from app.sales import SalesLog
+        path = tempfile.mktemp(suffix='.db')
+        db = sqlite3.connect(path)
+        db.executescript('''CREATE TABLE sales (id INTEGER PRIMARY KEY AUTOINCREMENT,
+            at TEXT NOT NULL, title TEXT NOT NULL, file TEXT, pages INTEGER NOT NULL,
+            sheets INTEGER NOT NULL, copies INTEGER NOT NULL, unit_price INTEGER NOT NULL,
+            total INTEGER NOT NULL, mode TEXT, paper TEXT, printer TEXT,
+            spiral INTEGER DEFAULT 0, cover INTEGER DEFAULT 0, stamp INTEGER DEFAULT 0);''')
+        db.execute("INSERT INTO sales (at,title,pages,sheets,copies,unit_price,total,spiral)"
+                   " VALUES ('2026-12-01','قديم',96,48,1,40,1920,1000)")
+        db.commit()
+        db.close()
+        SalesLog(path)
+        db = sqlite3.connect(path)
+        try:
+            rows = list(db.execute('SELECT title, total, spiral FROM sales'))
+            columns = [item[1] for item in db.execute('PRAGMA table_info(sales)')]
+        finally:
+            db.close()
+        self.assertEqual(rows, [('قديم', 1920, 1000)])
+        self.assertNotIn('cover', columns)
