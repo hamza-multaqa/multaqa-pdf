@@ -6,7 +6,7 @@ from pathlib import Path
 
 APP_NAME = 'MultaqaPdf'
 APP_TITLE = 'قارئ الملتقى'
-APP_VERSION = '1.11.0'
+APP_VERSION = '1.12.0'
 EXE_NAME = 'MultaqaPdf.exe'
 
 REPO_URL = 'https://github.com/hamza-multaqa/multaqa-pdf'

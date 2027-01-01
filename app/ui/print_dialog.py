@@ -95,8 +95,8 @@ class PrintDialog(QDialog):
         panel = QFrame()
         panel.setObjectName('Panel')
         box = QVBoxLayout(panel)
-        box.setContentsMargins(16, 14, 16, 14)
-        box.setSpacing(10)
+        box.setContentsMargins(16, 16, 16, 16)
+        box.setSpacing(12)
 
         # ١) الطابعة
         box.addWidget(label('الطابعة', 'FieldLabel'))
@@ -167,34 +167,34 @@ class PrintDialog(QDialog):
         copies_row.addStretch(1)
         box.addLayout(copies_row)
 
-        # خدمات المكتبة الإضافية (فلوس، تبقى ظاهرة)
+        # خدمات المكتبة الإضافية: كروت بحدّ ذهبي، كل خدمة كرت
         box.addWidget(Divider())
-        box.addWidget(label('خدمات المكتبة الإضافية', 'FieldLabel'))
-        services_grid = QGridLayout()
-        services_grid.setHorizontalSpacing(18)
-        services_grid.setVerticalSpacing(6)
+        box.addWidget(label('خدمات المكتبة الإضافية (تُضاف تلقائياً للفاتورة)', 'FieldLabel'))
+        services_row = QHBoxLayout()
+        services_row.setSpacing(10)
         self.service_boxes = {}
-        for position, (key, name, price) in enumerate(printjob.SERVICES):
-            row_widget = QWidget()
-            row_box = QHBoxLayout(row_widget)
-            row_box.setContentsMargins(0, 0, 0, 0)
-            row_box.setSpacing(8)
-            mark = QCheckBox(name)
-            mark.setStyleSheet(
-                f'QCheckBox {{ color: {theme.TEXT}; spacing: 8px; }}'
-                f'QCheckBox::indicator {{ width: 15px; height: 15px; border-radius: 3px;'
-                f' border: 1px solid {theme.EDGE}; background: {theme.PANEL_2}; }}'
-                f'QCheckBox::indicator:checked {{ background: {theme.ACCENT};'
-                f' border: 1px solid {theme.ACCENT_HOT}; }}')
+        self.service_cards = {}
+        for key, name, price in printjob.SERVICES:
+            card = QFrame()
+            card.setObjectName('ServiceCard')
+            card.setProperty('chosen', False)
+            card_layout = QHBoxLayout(card)
+            card_layout.setContentsMargins(12, 8, 12, 8)
+            card_layout.setSpacing(9)
+            mark = QCheckBox()
+            mark.setObjectName('ServiceCheck')
             mark.toggled.connect(self._refresh)
+            mark.toggled.connect(lambda checked, widget=card: self._service_toggled(widget, checked))
             self.service_boxes[key] = mark
-            row_box.addWidget(mark)
-            row_box.addStretch(1)
-            row_box.addWidget(label(f'+{price:,}' if price else 'مجاني', 'Num'))
-            services_grid.addWidget(row_widget, position // 2, position % 2)
-        services_grid.setColumnStretch(0, 1)
-        services_grid.setColumnStretch(1, 1)
-        box.addLayout(services_grid)
+            name_label = label(name, 'ServiceName')
+            price_label = label(f'{price:,}', 'ServicePrice')
+            card_layout.addWidget(mark)
+            card_layout.addWidget(name_label)
+            card_layout.addStretch(1)
+            card_layout.addWidget(price_label)
+            self.service_cards[key] = card
+            services_row.addWidget(card, 1)
+        box.addLayout(services_row)
 
         # خيارات متقدمة: مطوية، وتتذكر حالتها
         box.addWidget(Divider())
@@ -284,6 +284,12 @@ class PrintDialog(QDialog):
         box.addStretch(1)
         return panel
 
+    def _service_toggled(self, card, checked):
+        """الكرت المختار: خلفية أفتح وحدّ ذهبي ونص أوضح — مثل رسمه."""
+        card.setProperty('chosen', bool(checked))
+        card.style().unpolish(card)
+        card.style().polish(card)
+
     def _toggle_advanced(self, opened):
         self.advanced.setVisible(bool(opened))
         self.advanced_toggle.setText('خيارات متقدمة  ▾' if opened else 'خيارات متقدمة  ▸')
@@ -330,8 +336,9 @@ class PrintDialog(QDialog):
         box.addLayout(sheets_row)
 
         self.summary = QGridLayout()
-        self.summary.setHorizontalSpacing(8)
-        self.summary.setVerticalSpacing(7)
+        self.summary.setHorizontalSpacing(12)
+        self.summary.setVerticalSpacing(9)
+        self.summary.setColumnMinimumWidth(0, 120)
         box.addLayout(self.summary)
         self.summary_rows = {}
         self._service_row_widgets = {}

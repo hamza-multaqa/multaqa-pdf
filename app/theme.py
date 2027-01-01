@@ -86,6 +86,23 @@ def sheet(scale=1.0):
     QLabel#BigPrice {{ font-size: {px(30)}px; font-weight: bold; color: {GOLD}; }}
     QLabel#Figure {{ font-family: '{FONT_NUM}', '{FONT}', 'Segoe UI'; }}
     QLabel#Num {{ font-family: '{FONT_NUM}', '{FONT}', 'Segoe UI'; font-size: {px(13)}px; color: {TEXT}; }}
+    QFrame#ServiceCard {{
+        background: #1B1416; border: 1px solid rgba(199,154,69,0.45); border-radius: 12px;
+    }}
+    QFrame#ServiceCard[chosen="true"] {{
+        background: #241A1C; border: 1px solid {GOLD};
+    }}
+    QFrame#ServiceCard QLabel#ServiceName {{ color: {MUTED}; font-size: {px(12)}px; }}
+    QFrame#ServiceCard[chosen="true"] QLabel#ServiceName {{ color: {TEXT}; font-weight: bold; }}
+    QFrame#ServiceCard QLabel#ServicePrice {{
+        color: {GOLD_DIM}; font-family: '{FONT_NUM}', '{FONT}', 'Segoe UI'; font-size: {px(13)}px;
+    }}
+    QFrame#ServiceCard[chosen="true"] QLabel#ServicePrice {{ color: {GOLD}; }}
+    QCheckBox#ServiceCheck::indicator {{
+        width: 16px; height: 16px; border-radius: 4px;
+        border: 1px solid {GOLD_DIM}; background: transparent;
+    }}
+    QCheckBox#ServiceCheck::indicator:checked {{ background: {GOLD}; border: 1px solid {GOLD}; }}
     QLabel#Chip {{
         background: {PANEL_2}; color: {MUTED}; border: 1px solid {EDGE_SOFT};
         border-radius: 9px; padding: 2px 8px; font-size: {px(11)}px;
