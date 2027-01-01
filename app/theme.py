@@ -62,6 +62,7 @@ PAGE_MARGIN = 20
 # أبعاد الهيكل من التصميم
 HEADER_H = 48
 TOOLBAR_H = 56
+TABS_H = 40
 STATUS_H = 32
 WINDOW_MARGIN = 12
 TOOLS_WIDTH = 300

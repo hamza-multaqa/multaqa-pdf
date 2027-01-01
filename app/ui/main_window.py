@@ -22,6 +22,7 @@ from .tools import ToolsPanel
 from .search import SearchWorker
 from .settings_dialog import SettingsDialog
 from .start_page import StartPage
+from .tabs import DocTabs
 from .thumbs import ThumbPanel
 from .viewer import PageView
 from .widgets import Chip, Header, IconButton, TextIconButton, Toast, label, open_full
@@ -83,6 +84,8 @@ class MainWindow(QWidget):
         self.settings = settings
         self.sales = sales
         self.document = None
+        self.open_docs = []        # كل ملف مفتوح: مسار، مستند، الصفحة، التكبير
+        self.active_index = -1
         self.render = None
         self.search_worker = None
         self.hits = []
@@ -109,6 +112,12 @@ class MainWindow(QWidget):
         self.header = Header(self)
         root.addWidget(self.header)
         self._build_header()
+
+        self.tabs_bar = DocTabs()
+        self.tabs_bar.selected.connect(self._activate_tab)
+        self.tabs_bar.closed.connect(self._close_tab)
+        self.tabs_bar.hide()
+        root.addWidget(self.tabs_bar)
 
         root.addWidget(self._build_toolbar())
 
@@ -322,35 +331,116 @@ class MainWindow(QWidget):
                 return
         self.load_document(path)
 
-    def load_document(self, path, remember=True):
+    def load_document(self, path, remember=True, fresh=False):
+        """يفتح الملف بتبويب جديد، أو ينقلك لتبويبه إذا كان مفتوح أصلاً.
+
+        fresh=True معناها الملف انبنى من جديد (دمج، تحويل، حجب): نعيد تحميله
+        حتى لو كان مفتوح بتبويب.
+        """
+        path = str(path)
+        for index, state in enumerate(self.open_docs):
+            if state['path'] == path:
+                if fresh:
+                    self._close_tab(index)
+                    break
+                self._activate_tab(index)
+                return
         try:
             document = PdfDocument(path)
         except PdfError as error:
             QMessageBox.warning(self, 'ما انفتح الملف', str(error))
             return
-        if self.document is not None:
-            self._stop_render()
-            self.document.close()
-        self.document = document
+        # نحفظ صفحة التبويب الحالي قبل ما ننتقل للجديد
+        self._save_tab_state()
+        state = {'path': path, 'document': document, 'page': 0, 'zoom': None}
+        self.open_docs.append(state)
+        self.tabs_bar.add(Path(path).stem)
+        self.tabs_bar.show()
+        self.active_index = len(self.open_docs) - 1
+        self.tabs_bar.set_current(self.active_index)
+        self._apply_document(state, remember=remember)
+
+    # ------------------------------------------------------- تبويبات الملفات
+    def _save_tab_state(self):
+        """يحفظ صفحة التبويب الحالي وتكبيرة قبل الانتقال لغيره."""
+        if 0 <= self.active_index < len(self.open_docs) and self.document is not None:
+            state = self.open_docs[self.active_index]
+            try:
+                state['page'] = int(getattr(self.viewer, 'current', 0) or 0)
+                state['zoom'] = float(getattr(self.viewer, 'zoom', 1.0) or 1.0)
+            except Exception:
+                pass
+
+    def _activate_tab(self, index):
+        if not (0 <= index < len(self.open_docs)):
+            return
+        if index == self.active_index:
+            self.tabs_bar.set_current(index)
+            return
+        self._save_tab_state()
+        self.active_index = index
+        self.tabs_bar.set_current(index)
+        self._apply_document(self.open_docs[index], remember=False)
+
+    def _apply_document(self, state, remember=False):
+        """يعرض مستند التبويب على نفس الواجهة (الصفحة، الشريط، الأدوات)."""
+        self._stop_render()
+        self.document = state['document']
         self.hits = []
         self.hit_index = -1
         self.search_count.setText('')
-        self.viewer.set_document(document)
-        self.thumbs.set_document(document.page_count())
+        self.viewer.set_document(self.document)
+        self.thumbs.set_document(self.document.page_count())
         self.thumbs.request_thumbs = self._request_thumbs
-        self.thumbs.select(0)
+        total = self.document.page_count()
+        page = max(0, min(int(state.get('page') or 0), max(0, total - 1)))
+        self.thumbs.select(page)
         self.stack.setCurrentWidget(self.reader)
         self._set_controls_enabled(True)
         self.tools.set_enabled_tools(True)
         self.pill.show()
-        QTimer.singleShot(0, self._place_pill)
         self._update_header()
+        self._start_render(state['path'])
+        self.viewer.goto_page(page)
+        if state.get('zoom'):
+            self.viewer.set_zoom(state['zoom'])
+        QTimer.singleShot(0, self._place_pill)
         self._refresh_status()
-        self._start_render(path)
         if remember:
-            self.settings.remember(path)
+            self.settings.remember(state['path'])
             self.start_page.refresh()
         self.viewer.setFocus()
+
+    def _close_tab(self, index):
+        if not (0 <= index < len(self.open_docs)):
+            return
+        was_active = index == self.active_index
+        if was_active:
+            self._save_tab_state()
+            self._stop_render()
+        state = self.open_docs.pop(index)
+        try:
+            state['document'].close()
+        except Exception:
+            pass
+        self.tabs_bar.remove(index)
+        if not self.open_docs:
+            self.document = None
+            self.active_index = -1
+            self.tabs_bar.hide()
+            self.pill.hide()
+            self.stack.setCurrentWidget(self.start_page)
+            self._set_controls_enabled(False)
+            self.tools.set_enabled_tools(False)
+            self._update_header()
+            self._refresh_status()
+            return
+        if was_active:
+            self.active_index = -1
+            self._activate_tab(min(index, len(self.open_docs) - 1))
+        elif index < self.active_index:
+            self.active_index -= 1
+        self.tabs_bar.set_current(self.active_index)
 
     def _start_render(self, path):
         self._stop_render()
@@ -412,13 +502,13 @@ class MainWindow(QWidget):
                 self.toast.show_message(f'انحفظت {count} صورة')))
             dialog.built.connect(lambda target: (
                 self.settings.set('last_export', str(Path(target).parent)),
-                self.load_document(target)))
+                self.load_document(target, fresh=True)))
             dialog.exec()
         elif key == 'word_to_pdf':
             dialog = WordDialog(last_folder=self.settings.get('last_export') or '', parent=self)
             dialog.converted.connect(lambda target: (
                 self.settings.set('last_export', str(Path(target).parent)),
-                self.load_document(target)))
+                self.load_document(target, fresh=True)))
             dialog.exec()
         elif key == 'edit_text':
             if self.document is None:
@@ -436,7 +526,7 @@ class MainWindow(QWidget):
                                    last_folder=self.settings.get('last_export') or '', parent=self)
             dialog.saved.connect(lambda target: (
                 self.settings.set('last_export', str(Path(target).parent)),
-                self.load_document(target)))
+                self.load_document(target, fresh=True)))
             dialog.exec()
         elif key == 'organize':
             if self.document is None:
@@ -772,7 +862,7 @@ class MainWindow(QWidget):
             QMessageBox.warning(self, 'ما انمزج', str(error))
             return
         progress.close()
-        self.load_document(target)
+        self.load_document(target, fresh=True)
         self.toast.show_message(f'اندمج {len(paths)} ملفات بملف واحد')
 
     # ---------------------------------------------------------------- الإعدادات
@@ -843,9 +933,14 @@ class MainWindow(QWidget):
     def closeEvent(self, event):
         self._cancel_search()
         self._stop_render()
-        if self.document is not None:
-            self.document.close()
-            self.document = None
+        # سكّر كل الملفات المفتوحة، مو التبويب النشط بس
+        for state in self.open_docs:
+            try:
+                state['document'].close()
+            except Exception:
+                pass
+        self.open_docs = []
+        self.document = None
         try:
             size = [self.width(), self.height()]
             self.settings.set('window', size)
