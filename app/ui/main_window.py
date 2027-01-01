@@ -3,7 +3,7 @@
 from pathlib import Path
 
 from PySide6.QtCore import QPoint, QRect, QSize, Qt, QThread, QTimer, Signal
-from PySide6.QtGui import QAction, QFont, QKeySequence, QShortcut
+from PySide6.QtGui import QAction, QCursor, QFont, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QFileDialog, QFrame,
                                QHBoxLayout, QLabel, QLineEdit, QListWidget, QMenu,
                                QMessageBox, QProgressDialog, QPushButton, QStackedWidget,
@@ -17,13 +17,14 @@ from .word_dialog import WordDialog
 from .text_dialog import TextDialog
 from .protect_dialog import ProtectDialog
 from .print_dialog import PrintDialog
+from .sales_window import SalesWindow
 from .tools import ToolsPanel
 from .search import SearchWorker
 from .settings_dialog import SettingsDialog
 from .start_page import StartPage
 from .thumbs import ThumbPanel
 from .viewer import PageView
-from .widgets import Chip, Header, IconButton, TextIconButton, Toast, label
+from .widgets import Chip, Header, IconButton, TextIconButton, Toast, label, open_full
 
 
 class UpdateCheck(QThread):
@@ -87,9 +88,11 @@ class MainWindow(QWidget):
         self.hits = []
         self.hit_index = -1
         self.update_note = ''
+        self.sales_window = None
         self.setWindowTitle(APP_TITLE)
         self.setWindowFlags(Qt.Window | Qt.FramelessWindowHint)
         self.setObjectName('Root')
+        self.setAttribute(Qt.WA_StyledBackground, True)
         self.setAcceptDrops(True)
         self.setMinimumSize(1080, 700)
         self.setLayoutDirection(Qt.RightToLeft)
@@ -119,8 +122,8 @@ class MainWindow(QWidget):
 
         self.reader = QWidget()
         reader_row = QHBoxLayout(self.reader)
-        reader_row.setContentsMargins(theme.SPACE_MD, theme.SPACE_MD,
-                                      theme.SPACE_MD, theme.SPACE_MD)
+        reader_row.setContentsMargins(theme.WINDOW_MARGIN, theme.WINDOW_MARGIN,
+                                      theme.WINDOW_MARGIN, theme.WINDOW_MARGIN)
         reader_row.setSpacing(theme.SPACE_MD)
         self.viewer = PageView()
         self.viewer.request_page.connect(self._request_page)
@@ -130,13 +133,14 @@ class MainWindow(QWidget):
         self.thumbs = ThumbPanel()
         self.thumbs.page_picked.connect(self._thumb_picked)
         self.thumbs.menu_requested.connect(self._thumb_menu)
-        # من اليمين: شريط الصفحات، بعدها الصفحة، وعلى اليسار لوحة الخصائص
-        reader_row.addWidget(self.thumbs)
-        reader_row.addWidget(self.viewer, 1)
         self.tools = ToolsPanel()
         self.tools.tool.connect(self._tool_chosen)
         self.tools.print_requested.connect(self.open_print)
+        # مثل التصميم المعتمد: لوحة الأدوات على اليمين، والصفحة بالوسط،
+        # وشريط الصفحات على اليسار
         reader_row.addWidget(self.tools)
+        reader_row.addWidget(self.viewer, 1)
+        reader_row.addWidget(self.thumbs)
         self.stack.addWidget(self.reader)
         root.addWidget(self.stack, 1)
 
@@ -150,108 +154,147 @@ class MainWindow(QWidget):
         self._set_controls_enabled(False)
 
     def _build_header(self):
-        mark = QLabel()
-        mark.setPixmap(icons.pixmap('doc', 18, theme.GOLD))
-        mark.setFixedSize(30, 30)
+        # الشعار على اليسار، وأزرار النافذة على اليمين (Header يحطها في left)
+        mark = QLabel('M')
+        mark.setFixedSize(28, 28)
         mark.setAlignment(Qt.AlignCenter)
-        mark.setStyleSheet(f'background: {theme.ACCENT}; border-radius: 10px;')
-        self.header.left.addWidget(mark)
-        name = label('Multaqa PDF', 'AppName')
-        self.header.left.addWidget(name)
+        mark.setStyleSheet(f'background: {theme.ACCENT}; border-radius: 9px;'
+                           f' color: #FFF3E6; font-size: 15px; font-weight: bold;')
+        self.header.right.addWidget(label('Multaqa PDF', 'AppName'))
+        self.header.right.addWidget(mark)
+        self.header.right.addSpacing(4)
 
+        # زر المبيعات جنب أزرار النافذة
+        self.sales_button = IconButton('cart', 'المبيعات — سجل الطلبات', 30, 17, theme.MUTED)
+        self.sales_button.clicked.connect(self.open_sales)
+        self.header.left.addWidget(self.sales_button)
+        self.header.left.addSpacing(4)
+
+        # كبسولة اسم الملف في وسط الشريط
+        pill = QFrame()
+        pill.setObjectName('DocPill')
+        pill.setStyleSheet('QFrame#DocPill { background: #26171A; border: 1px solid #45222A;'
+                           ' border-radius: 16px; }')
+        row = QHBoxLayout(pill)
+        row.setContentsMargins(16, 4, 8, 4)
+        row.setSpacing(10)
+        self.state_chip = Chip('محفوظ', gold=True)
         self.doc_title = label('', 'DocName')
-        self.doc_title.setAlignment(Qt.AlignCenter)
-        self.state_chip = Chip('بلا ملف')
-        self.header.center.addWidget(self.doc_title)
-        self.header.center.addWidget(self.state_chip)
+        row.addWidget(self.state_chip)
+        row.addWidget(self.doc_title)
+        self.header.center.addWidget(pill)
 
     def _build_toolbar(self):
-        bar = QWidget()
+        bar = QFrame()
         bar.setObjectName('Header')
-        bar.setFixedHeight(56)
+        bar.setFixedHeight(theme.TOOLBAR_H)
         row = QHBoxLayout(bar)
-        row.setContentsMargins(theme.SPACE_MD, 10, theme.SPACE_MD, 10)
+        row.setContentsMargins(theme.WINDOW_MARGIN + 4, 8, theme.WINDOW_MARGIN + 4, 8)
         row.setSpacing(theme.SPACE_SM)
 
-        self.thumbs_button = IconButton('thumbs', 'شريط الصفحات', 36, 18)
-        self.thumbs_button.setCheckable(True)
-        self.thumbs_button.setChecked(True)
-        self.thumbs_button.clicked.connect(self._toggle_thumbs)
-        row.addWidget(self.thumbs_button)
+        # من اليمين: فتح ملف، مساحة، البحث، مساحة، رقم الصفحة، ملء العرض،
+        # التكبير، وشريط الصفحات
+        self.open_button = TextIconButton('open', 'فتح ملف', primary=True)
+        self.open_button.setMinimumHeight(40)
+        self.open_button.setMinimumWidth(136)
+        self.open_button.clicked.connect(lambda: self.open_file(''))
+        row.addWidget(self.open_button)
 
-        self.zoom_out = IconButton('minus', 'تصغير', 34, 16)
-        self.zoom_out.clicked.connect(lambda: self.viewer.set_zoom(self.viewer.zoom / 1.2))
-        row.addWidget(self.zoom_out)
-        self.zoom_label = QPushButton('100%')
-        self.zoom_label.setObjectName('Ghost')
-        self.zoom_label.setFixedWidth(64)
-        self.zoom_label.setToolTip('اضغط للرجوع إلى 100%')
-        self.zoom_label.clicked.connect(lambda: self.viewer.actual_size())
-        row.addWidget(self.zoom_label)
-        self.zoom_in = IconButton('plus', 'تكبير', 34, 16)
-        self.zoom_in.clicked.connect(lambda: self.viewer.set_zoom(self.viewer.zoom * 1.2))
-        row.addWidget(self.zoom_in)
-
-        self.fit_button = QPushButton('ملء العرض')
-        self.fit_button.setObjectName('Ghost')
-        self.fit_button.clicked.connect(lambda: self.viewer.fit_width())
-        row.addWidget(self.fit_button)
-
-        self.page_chip = Chip('—')
-        row.addWidget(self.page_chip)
-        row.addSpacing(theme.SPACE_MD)
         row.addStretch(1)
 
-        self.search_box = QLineEdit()
-        self.search_box.setObjectName('Search')
-        self.search_box.setPlaceholderText('ابحث في المستند…')
-        self.search_box.setClearButtonEnabled(True)
-        self.search_box.setFixedWidth(230)
-        self.search_box.returnPressed.connect(self._search_next)
-        self.search_box.textChanged.connect(self._search_text_changed)
         search_frame = QFrame()
         search_frame.setObjectName('Inset')
+        search_frame.setStyleSheet(
+            'QFrame#Inset { background: #1E1417; border: 1px solid '
+            f'{theme.EDGE_SOFT}; border-radius: 20px; }}')
+        search_frame.setFixedHeight(40)
+        search_frame.setMinimumWidth(320)
+        search_frame.setMaximumWidth(420)
         search_row = QHBoxLayout(search_frame)
-        search_row.setContentsMargins(8, 2, 6, 2)
-        search_row.setSpacing(4)
+        search_row.setContentsMargins(14, 2, 12, 2)
+        search_row.setSpacing(6)
         glass = QLabel()
         glass.setPixmap(icons.pixmap('search', 15, theme.MUTED))
         search_row.addWidget(glass)
-        search_row.addWidget(self.search_box)
+        self.search_box = QLineEdit()
+        self.search_box.setObjectName('Search')
+        self.search_box.setPlaceholderText('ابحث في المستند')
+        self.search_box.setClearButtonEnabled(True)
+        self.search_box.returnPressed.connect(self._search_next)
+        self.search_box.textChanged.connect(self._search_text_changed)
+        search_row.addWidget(self.search_box, 1)
         self.search_count = QLabel('')
         self.search_count.setObjectName('Meta')
         search_row.addWidget(self.search_count)
         row.addWidget(search_frame)
 
-        self.open_button = TextIconButton('open', 'فتح ملف')
-        self.open_button.clicked.connect(lambda: self.open_file(''))
-        row.addWidget(self.open_button)
+        row.addStretch(1)
+
+        self.page_chip = Chip('—')
+        row.addWidget(self.page_chip)
+
+        self.fit_button = QPushButton('ملء العرض')
+        self.fit_button.setObjectName('Ghost')
+        self.fit_button.setMinimumHeight(38)
+        self.fit_button.clicked.connect(lambda: self.viewer.fit_width())
+        row.addWidget(self.fit_button)
+
+        zoom = QFrame()
+        zoom.setObjectName('Inset')
+        zoom.setStyleSheet('QFrame#Inset { background: %s; border: 1px solid %s;'
+                           ' border-radius: 12px; }' % (theme.PANEL_2, theme.EDGE_SOFT))
+        zoom.setFixedHeight(38)
+        zoom_row = QHBoxLayout(zoom)
+        zoom_row.setContentsMargins(2, 1, 2, 1)
+        zoom_row.setSpacing(0)
+        self.zoom_out = IconButton('minus', 'تصغير', 32, 15)
+        self.zoom_out.clicked.connect(lambda: self.viewer.set_zoom(self.viewer.zoom / 1.2))
+        self.zoom_label = QPushButton('100%')
+        self.zoom_label.setObjectName('Ghost')
+        self.zoom_label.setFixedSize(58, 32)
+        self.zoom_label.setStyleSheet('QPushButton { background: transparent; border: none; }')
+        self.zoom_label.setToolTip('اضغط للرجوع إلى 100%')
+        self.zoom_label.clicked.connect(lambda: self.viewer.actual_size())
+        self.zoom_in = IconButton('plus', 'تكبير', 32, 15)
+        self.zoom_in.clicked.connect(lambda: self.viewer.set_zoom(self.viewer.zoom * 1.2))
+        zoom_row.addWidget(self.zoom_out)
+        zoom_row.addWidget(self.zoom_label)
+        zoom_row.addWidget(self.zoom_in)
+        for button in (self.zoom_out, self.zoom_in):
+            button.setStyleSheet('QPushButton { background: transparent; border: none;'
+                                 ' border-radius: 9px; }'
+                                 'QPushButton:hover { background: rgba(255,255,255,0.07); }')
+        row.addWidget(zoom)
+
+        self.thumbs_button = IconButton('thumbs', 'شريط الصفحات', 38, 18)
+        self.thumbs_button.setCheckable(True)
+        self.thumbs_button.setChecked(True)
+        self.thumbs_button.clicked.connect(self._toggle_thumbs)
+        row.addWidget(self.thumbs_button)
         return bar
 
     def _build_status(self):
-        bar = QWidget()
-        bar.setObjectName('Header')
-        bar.setFixedHeight(30)
+        bar = QFrame()
+        bar.setObjectName('StatusBar')
+        bar.setFixedHeight(theme.STATUS_H)
         row = QHBoxLayout(bar)
-        row.setContentsMargins(theme.SPACE_MD, 0, theme.SPACE_MD, 0)
+        row.setContentsMargins(theme.WINDOW_MARGIN + 8, 0, theme.WINDOW_MARGIN + 8, 0)
         row.setSpacing(theme.SPACE_LG)
-        self.status_doc = label('جاهز — افتح ملف PDF', 'Meta')
-        row.addWidget(self.status_doc)
+        self.status_paper = label('A4 · 210×297 ملم', 'Meta')
+        row.addWidget(self.status_paper)
         row.addStretch(1)
         self.status_page = label('', 'Meta')
         row.addWidget(self.status_page)
         row.addStretch(1)
-        self.status_sales = label('', 'Meta')
-        row.addWidget(self.status_sales)
-        self.status_zoom = label('معاينة عالية الدقة', 'Meta')
+        self.status_zoom = label('معاينة الطباعة · 100%', 'Meta')
         row.addWidget(self.status_zoom)
-        self._refresh_sales_status()
         return bar
 
     def _shortcuts(self):
         for keys, slot in (
                 ('Ctrl+O', lambda: self.open_file('')),
                 ('Ctrl+P', self.open_print),
+                ('Ctrl+M', self.open_sales),
                 ('Ctrl+F', self._focus_search),
                 ('F3', self._search_next),
                 ('Ctrl+0', lambda: self.viewer.fit_page()),
@@ -335,7 +378,7 @@ class MainWindow(QWidget):
         if self.render is None or self.document is None:
             return
         wanted = indices or list(range(min(self.document.page_count(), 12)))
-        self.render.request_thumbs(wanted, width or 132)
+        self.render.request_thumbs(wanted, width or 138)
 
     # --------------------------------------------------------------- الواجهة
     def _set_controls_enabled(self, enabled):
@@ -378,7 +421,7 @@ class MainWindow(QWidget):
                 return
             dialog = TextDialog(self.document, current_page=self.viewer.current, parent=self)
             dialog.edited.connect(self._after_text_edit)
-            dialog.exec()
+            open_full(dialog, self)
             self._after_text_edit()
         elif key == 'protect':
             if self.document is None:
@@ -443,22 +486,27 @@ class MainWindow(QWidget):
 
     def _refresh_status(self):
         if self.document is None:
-            self.status_doc.setText('جاهز — افتح ملف PDF')
+            self.status_paper.setText('A4 · 210×297 ملم')
             self.status_page.setText('')
             return
         width, height = self.document.size(self.viewer.current)
         mm = lambda pt: round(pt * 25.4 / 72)
-        self.status_doc.setText(f'{self.document.page_count()} صفحة · A4 · {mm(width)}×{mm(height)} ملم')
+        paper = self.settings.get('paper') or 'A4'
+        self.status_paper.setText(f'{paper} · {mm(width)}×{mm(height)} ملم')
         self.status_page.setText(f'صفحة {self.viewer.current + 1} من {self.document.page_count()}')
         self.page_chip.setText(f'{self.viewer.current + 1} / {self.document.page_count()}')
 
     def _refresh_sales_status(self):
-        today = self.sales.today()
-        if today['orders']:
-            self.status_sales.setText(
-                f"اليوم: {today['orders']} طلب · {theme.money(today['total'])} د.ع")
-        else:
-            self.status_sales.setText('اليوم: بلا طلبات')
+        """شارة المبيعات في الشريط العلوي: عدد طلبات اليوم."""
+        try:
+            today = self.sales.today()
+        except Exception:
+            return
+        orders = today.get('orders', 0)
+        self.sales_button.setToolTip(
+            f"المبيعات — اليوم {orders} طلب · {theme.money(today.get('total', 0))} د.ع")
+        if self.sales_window is not None and self.sales_window.isVisible():
+            self.sales_window.refresh()
 
     def _page_changed(self, index):
         self.thumbs.select(index)
@@ -468,7 +516,15 @@ class MainWindow(QWidget):
 
     def _zoom_changed(self, zoom):
         self.zoom_label.setText(f'{int(round(zoom * 100))}%')
-        self.status_zoom.setText(f'معاينة عالية الدقة · {int(round(zoom * 100))}%')
+        self.status_zoom.setText(f'معاينة الطباعة · {int(round(zoom * 100))}%')
+
+    # ------------------------------------------------------------------ المبيعات
+    def open_sales(self):
+        """شاشة المبيعات: سجل الطلبات وإجمالي المبيعات."""
+        if self.sales_window is None:
+            self.sales_window = SalesWindow(self.sales, self.settings, self)
+        self.sales_window.refresh()
+        self.sales_window.open_over(self)
 
     def _thumb_picked(self, index):
         self.viewer.goto_page(index)
@@ -503,7 +559,7 @@ class MainWindow(QWidget):
         dialog = PrintDialog(self.document, self.settings, self.sales,
                              current_page=self.viewer.current, parent=self)
         dialog.printed.connect(self._printed)
-        dialog.exec()
+        open_full(dialog, self)
         self._refresh_sales_status()
 
     def _print_from_start(self):
@@ -608,7 +664,7 @@ class MainWindow(QWidget):
         extract = menu.addAction('استخراج الصفحة في ملف جديد')
         menu.addSeparator()
         print_page = menu.addAction('طباعة هذي الصفحة')
-        chosen = menu.exec(self.thumbs.list.mapToGlobal(self.thumbs.list.pos()))
+        chosen = menu.exec(QCursor.pos())
         if chosen is None:
             return
         if chosen is rotate:
@@ -751,7 +807,7 @@ class MainWindow(QWidget):
     def _update_ready(self, note):
         self.update_note = note
         if note:
-            self.status_sales.setToolTip(note)
+            self.status_zoom.setToolTip(note)
 
     def closeEvent(self, event):
         self._cancel_search()

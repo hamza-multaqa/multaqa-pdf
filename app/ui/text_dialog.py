@@ -11,7 +11,8 @@
 from PySide6.QtCore import QPoint, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import (QCheckBox, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
-                               QMessageBox, QPushButton, QSpinBox, QVBoxLayout, QWidget)
+                               QMessageBox, QPushButton, QSpinBox, QTextEdit, QVBoxLayout,
+                               QWidget)
 
 from .. import icons, text_edit, theme
 from .widgets import Divider, Segmented, label
@@ -152,8 +153,8 @@ class TextDialog(QDialog):
         root.addLayout(self._header())
         row = QHBoxLayout()
         row.setSpacing(12)
-        row.addWidget(self._canvas_panel(), 1)
         row.addWidget(self._side_panel())
+        row.addWidget(self._canvas_panel(), 1)
         root.addLayout(row, 1)
         self._render_page()
 
@@ -162,14 +163,15 @@ class TextDialog(QDialog):
         row = QHBoxLayout()
         row.setSpacing(10)
         badge = QLabel()
-        badge.setFixedSize(34, 34)
+        badge.setFixedSize(44, 44)
         badge.setAlignment(Qt.AlignCenter)
-        badge.setPixmap(icons.pixmap('edit', 18, theme.GOLD))
-        badge.setStyleSheet(f'background: {theme.ACCENT}; border-radius: 11px;')
+        badge.setPixmap(icons.pixmap('edit', 22, theme.GOLD))
+        badge.setStyleSheet(f'background: {theme.GRAD_BADGE}; border: 1px solid'
+                            f' rgba(233,185,73,0.42); border-radius: 14px;')
         row.addWidget(badge)
         titles = QVBoxLayout()
         titles.setSpacing(1)
-        titles.addWidget(label('تعديل النص', 'H1'))
+        titles.addWidget(label('تعديل النص', 'ScreenTitle'))
         self.subtitle = label(self.document.title(), 'Meta')
         titles.addWidget(self.subtitle)
         row.addLayout(titles)
@@ -178,15 +180,18 @@ class TextDialog(QDialog):
         self.page_label = label('', 'Num')
         row.addWidget(self.page_label)
         previous = QPushButton('السابقة')
-        previous.setObjectName('Ghost')
+        previous.setObjectName('Outline')
+        previous.setMinimumHeight(38)
         previous.clicked.connect(lambda: self._step(-1))
         row.addWidget(previous)
         following = QPushButton('التالية')
-        following.setObjectName('Ghost')
+        following.setObjectName('Outline')
+        following.setMinimumHeight(38)
         following.clicked.connect(lambda: self._step(1))
         row.addWidget(following)
         close = QPushButton('إغلاق')
-        close.setObjectName('Ghost')
+        close.setObjectName('Outline')
+        close.setMinimumHeight(38)
         close.clicked.connect(self.accept)
         row.addWidget(close)
         return row
@@ -208,7 +213,7 @@ class TextDialog(QDialog):
     def _side_panel(self):
         panel = QFrame()
         panel.setObjectName('Panel')
-        panel.setFixedWidth(340)
+        panel.setFixedWidth(440)
         box = QVBoxLayout(panel)
         box.setContentsMargins(16, 14, 16, 14)
         box.setSpacing(10)
@@ -218,12 +223,13 @@ class TextDialog(QDialog):
         box.addWidget(self.mode)
         box.addWidget(Divider())
 
-        box.addWidget(label('النص الجديد', 'Section'))
-        self.text = QLineEdit()
-        self.text.setPlaceholderText('اكتب النص اللي يحل محل القديم')
-        self.text.setMinimumHeight(36)
+        box.addWidget(label('النص الجديد', 'FieldLabel'))
+        self.text = QTextEdit()
+        self.text.setObjectName('EditText')
+        self.text.setPlaceholderText('اكتب هنا للاستبدال السطر المحدد…')
+        self.text.setFixedHeight(84)
+        self.text.setAcceptRichText(False)
         self.text.textChanged.connect(self._refresh)
-        self.text.returnPressed.connect(self._apply)
         box.addWidget(self.text)
 
         # خيارات الوضع اليدوي
@@ -262,14 +268,15 @@ class TextDialog(QDialog):
         self.current = QLabel('—')
         self.current.setObjectName('Inset')
         self.current.setWordWrap(True)
-        self.current.setMinimumHeight(56)
-        self.current.setAlignment(Qt.AlignRight | Qt.AlignTop)
+        self.current.setMinimumHeight(64)
+        self.current.setAlignment(Qt.AlignRight | Qt.AlignTop | Qt.AlignAbsolute)
         self.current.setStyleSheet(
-            f'background: {theme.PANEL_2}; border: 1px solid {theme.EDGE_SOFT};'
-            f'border-radius: 10px; padding: 8px 10px; color: {theme.MUTED}; font-size: 12px;')
+            f'background: {theme.INSET}; border: 1px solid {theme.EDGE_SOFT};'
+            f'border-radius: 14px; padding: 12px 14px; color: {theme.TEXT}; font-size: 13px;')
         box.addWidget(self.current)
 
         self.info = label('ما فيه تحديد بعد.', 'Meta', wrap=True)
+        self.info.setAlignment(Qt.AlignRight | Qt.AlignAbsolute)
         box.addWidget(self.info)
         box.addStretch(1)
 
@@ -296,6 +303,9 @@ class TextDialog(QDialog):
         return panel
 
     # ----------------------------------------------------------------- العمل
+    def _text(self):
+        return self.text.toPlainText().strip()
+
     def _edits(self):
         return self.document.plan.specs[self.page].edits
 
@@ -368,21 +378,21 @@ class TextDialog(QDialog):
                 self.info.setText('ما فيه سطر محدد بعد — اضغط على كلمة بالصفحة.')
             else:
                 left, bottom, right, top = self.run['box']
-                self.info.setText(f'عرض السطر {round(right - left)} نقطة'
-                                  f' · مقاس الحرف {round(self.run["size"], 1)}'
-                                  f' · خط {self.run["font"] or "غير معروف"}')
+                self.info.setText(f'عرض السطر {round(right - left)} نقطة\n'
+                                  f'مقاس الحرف {round(self.run["size"], 1)} خط\n'
+                                  f'الخط {self.run["font"] or "غير معروف"}')
         elif self.selection is None:
             self.info.setText('ما فيه تحديد بعد — اسحب مستطيلاً فوق النص القديم.')
         else:
             count = len(self._edits())
             self.info.setText(f'الصندوق: {round(self.selection.width())}×{round(self.selection.height())} نقطة'
                               f' · تعديلات هذي الصفحة: {count}')
-        ready = bool(self.text.text().strip()) and (self.run is not None if direct
-                                                    else self.selection is not None)
+        ready = bool(self._text()) and (self.run is not None if direct
+                                        else self.selection is not None)
         self.apply_button.setEnabled(ready)
 
     def _apply(self):
-        if not self.text.text().strip():
+        if not self._text():
             return
         spec = self.document.plan.specs[self.page]
         if spec.rotation % 360:
@@ -394,7 +404,7 @@ class TextDialog(QDialog):
                 return
             try:
                 info = self.document.inplace_edit(self.page, self.run['box'],
-                                                  self.text.text().strip(),
+                                                  self._text(),
                                                   fit=self.fit.isChecked())
             except Exception as error:
                 QMessageBox.warning(self, 'تعديل مباشر', str(error))
@@ -417,7 +427,7 @@ class TextDialog(QDialog):
         self.document.plan.snapshot('تعديل نص')
         edit = text_edit.make_edit(self.selection.x(), self.selection.y(),
                                    self.selection.width(), self.selection.height(),
-                                   self.text.text().strip(), size=self.size.value(),
+                                   self._text(), size=self.size.value(),
                                    align=self.align.value() or 'right')
         spec.edits.append(edit)
         self.text.clear()

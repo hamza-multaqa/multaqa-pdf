@@ -17,6 +17,12 @@ DEFAULTS = {
     'last_dir': '',
     'window': [1400, 900],
     'update_url': '',
+    # خدمات المكتبة الإضافية: الاسم والسعر يتعدلان من الإعدادات بلا تحديث برنامج
+    'services': [
+        {'key': 'spiral', 'name': 'سبايرول', 'price': 1000, 'enabled': True},
+        {'key': 'press', 'name': 'كبس', 'price': 500, 'enabled': True},
+    ],
+    'colour_rate': 100,
 }
 
 
@@ -52,6 +58,32 @@ class Settings:
     def set(self, key, value):
         self.data[key] = value
         self.save()
+
+    # ------------------------------------------------------------- الخدمات
+    def services(self):
+        """خدمات المكتبة كما هي محفوظة: قائمة فيها المفتاح والاسم والسعر والتفعيل."""
+        items = self.data.get('services')
+        if not isinstance(items, list) or not items:
+            return [dict(item) for item in DEFAULTS['services']]
+        out = []
+        for item in items:
+            if not isinstance(item, dict) or not item.get('key'):
+                continue
+            try:
+                price = int(item.get('price') or 0)
+            except (TypeError, ValueError):
+                price = 0
+            out.append({'key': str(item.get('key')),
+                        'name': str(item.get('name') or '').strip(),
+                        'price': price,
+                        'enabled': bool(item.get('enabled', True))})
+        return out or [dict(item) for item in DEFAULTS['services']]
+
+    def service(self, key):
+        for item in self.services():
+            if item['key'] == key:
+                return item
+        return {'key': key, 'name': '', 'price': 0, 'enabled': False}
 
     # ---------------------------------------------------------- recent files
     def recent(self):

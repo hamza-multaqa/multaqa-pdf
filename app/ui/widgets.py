@@ -39,6 +39,15 @@ class TextIconButton(QPushButton):
                 'QPushButton { padding: 10px 22px; font-size: 15px; border-radius: 12px; }')
 
 
+def open_full(dialog, parent):
+    """تفتح نافذة بمقاس النافذة الأم وبلا إطار: شاشة كاملة داخل البرنامج."""
+    dialog.setWindowFlags(Qt.Dialog | Qt.FramelessWindowHint)
+    if parent is not None:
+        dialog.resize(parent.size())
+        dialog.move(parent.mapToGlobal(parent.rect().topLeft()))
+    return dialog.exec()
+
+
 class Chip(QLabel):
     def __init__(self, text='', gold=False, parent=None):
         super().__init__(text, parent)
@@ -73,6 +82,15 @@ class Segmented(QWidget):
             self.buttons[current].setChecked(True)
         elif self.buttons:
             next(iter(self.buttons.values())).setChecked(True)
+
+    def set_compact(self, on=True):
+        """أزرار بعرض المحتوى مصفوفة على اليمين مثل التصميم."""
+        if not on:
+            return
+        for button in self.buttons.values():
+            button.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Preferred)
+            button.setMinimumWidth(92)
+        self.layout().addStretch(1)
 
     def _clicked(self, button):
         self.changed.emit(button.property('key'))
@@ -175,7 +193,7 @@ class Header(QWidget):
         self.right = QHBoxLayout()
         self.right.setSpacing(8)
         row.addLayout(self.right)
-        for kind in ('min', 'max', 'close'):
+        for kind in ('close', 'max', 'min'):
             button = WindowButton(kind, self)
             if kind == 'min':
                 button.clicked.connect(window.showMinimized)
@@ -183,8 +201,9 @@ class Header(QWidget):
                 button.clicked.connect(self._toggle_max)
             else:
                 button.clicked.connect(window.close)
-            # في اتجاه من اليمين لليسار، آخر مجموعة تنضاف تطلع على اليسار
-            self.right.addWidget(button)
+            # في اتجاه من اليمين لليسار أول مجموعة تنضاف تطلع على اليمين:
+            # زر الإغلاق أقصى اليمين مثل كل نوافذ ويندوز
+            self.left.addWidget(button)
 
     def _toggle_max(self):
         if self.window_ref.isMaximized():

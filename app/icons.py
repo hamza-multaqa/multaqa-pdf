@@ -147,6 +147,33 @@ def _doc_add(p, r):
     p.drawLine(QPointF(r.right() - 4, r.bottom() - 7), QPointF(r.right() - 4, r.bottom() - 1))
 
 
+def _cart(p, r):
+    p.drawPolyline([QPointF(r.x() + 2.5, r.y() + 3.5), QPointF(r.x() + 5.5, r.y() + 3.5),
+                    QPointF(r.x() + 7.5, r.bottom() - 6), QPointF(r.right() - 4, r.bottom() - 6)])
+    p.drawLine(QPointF(r.x() + 6.2, r.y() + 7.5), QPointF(r.right() - 3, r.y() + 7.5))
+    p.drawEllipse(QPointF(r.right() - 7.5, r.bottom() - 3.5), 1.5, 1.5)
+    p.drawEllipse(QPointF(r.right() - 3.5, r.bottom() - 3.5), 1.5, 1.5)
+
+
+def _clock(p, r):
+    p.drawEllipse(QRectF(r.x() + 2, r.y() + 2, r.width() - 4, r.height() - 4))
+    p.drawLine(QPointF(r.center().x(), r.center().y()),
+               QPointF(r.center().x(), r.y() + 6))
+    p.drawLine(QPointF(r.center().x(), r.center().y()),
+               QPointF(r.right() - 6, r.center().y()))
+
+
+def _doc_image(p, r):
+    """صفحة PDF وفيها صورة صغيرة: «صور إلى PDF»."""
+    p.drawRoundedRect(QRectF(r.x() + 2.5, r.y() + 2, r.width() - 5, r.height() - 4), 2, 2)
+    inner = QRectF(r.x() + 6, r.center().y() - 2, r.width() - 12, r.height() * 0.30)
+    p.drawRect(inner)
+    p.drawEllipse(QRectF(inner.x() + 2, inner.y() + 2, 2.6, 2.6))
+    p.drawPolyline([QPointF(inner.x() + 1, inner.bottom() - 1.5),
+                    QPointF(inner.center().x(), inner.center().y() + 1),
+                    QPointF(inner.right() - 1, inner.bottom() - 1.5)])
+
+
 def _word(p, r):
     p.drawRoundedRect(QRectF(r.x() + 2.5, r.y() + 2, r.width() - 5, r.height() - 4), 2, 2)
     mid = r.center().y()
@@ -172,6 +199,7 @@ def _shield(p, r):
 
 DRAWERS = {
     'image': _image, 'doc_add': _doc_add, 'word': _word, 'shield': _shield,
+    'doc_image': _doc_image, 'cart': _cart, 'clock': _clock,
     'doc': _doc, 'print': _print, 'search': _search, 'plus': _plus, 'minus': _minus,
     'thumbs': _thumbs, 'fit': _fit, 'open': _open, 'merge': _merge, 'gear': _gear,
     'next': lambda p, r: _chevron(p, r), 'prev': lambda p, r: _chevron(p, r, True),

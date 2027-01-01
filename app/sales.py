@@ -4,7 +4,7 @@
 نفس فكرة سجل تطبيق المكتبة: الطلب يحسب بيعاً، والصفوف ما تنحذف من الواجهة.
 """
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from .paths import app_home
@@ -120,5 +120,54 @@ class SalesLog:
             with self._connect() as db:
                 return [dict(row) for row in db.execute(
                     'SELECT * FROM sales ORDER BY id DESC LIMIT ?', (limit,))]
+        except sqlite3.Error:
+            return []
+
+    # ------------------------------------------------------------- التقارير
+    @staticmethod
+    def start_of(period='today'):
+        """بداية الفترة: اليوم من منتصف الليل، والأسبوع من السبت، والشهر من أوله."""
+        now = datetime.now()
+        if period == 'week':
+            # الأسبوع يبدأ السبت وينتهي الجمعة، نفس تقارير تطبيق المكتبة
+            start = now - timedelta(days=(now.weekday() - 5) % 7)
+        elif period == 'month':
+            start = now.replace(day=1)
+        else:
+            start = now
+        return start.replace(hour=0, minute=0, second=0, microsecond=0).isoformat(timespec='seconds')
+
+    def summary(self, period='today'):
+        """عدد الطلبات والإجمالي والأوراق لليوم/الأسبوع/الشهر."""
+        try:
+            with self._connect() as db:
+                row = db.execute(
+                    'SELECT COUNT(*) AS orders, COALESCE(SUM(total),0) AS total,'
+                    ' COALESCE(SUM(sheets*copies),0) AS sheets,'
+                    ' COALESCE(SUM(pages*copies),0) AS pages'
+                    ' FROM sales WHERE at >= ?', (self.start_of(period),)).fetchone()
+                return dict(row)
+        except sqlite3.Error:
+            return {'orders': 0, 'total': 0, 'sheets': 0, 'pages': 0}
+
+    def overall(self):
+        """الإجمالي من أول طلب مسجل إلى الآن."""
+        try:
+            with self._connect() as db:
+                row = db.execute(
+                    'SELECT COUNT(*) AS orders, COALESCE(SUM(total),0) AS total,'
+                    ' COALESCE(SUM(sheets*copies),0) AS sheets,'
+                    ' COALESCE(SUM(pages*copies),0) AS pages FROM sales').fetchone()
+                return dict(row)
+        except sqlite3.Error:
+            return {'orders': 0, 'total': 0, 'sheets': 0, 'pages': 0}
+
+    def rows(self, period='today', limit=300):
+        """طلبات الفترة، الأحدث أولاً."""
+        try:
+            with self._connect() as db:
+                return [dict(row) for row in db.execute(
+                    'SELECT * FROM sales WHERE at >= ? ORDER BY id DESC LIMIT ?',
+                    (self.start_of(period), limit))]
         except sqlite3.Error:
             return []

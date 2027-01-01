@@ -1,21 +1,22 @@
 # -*- coding: utf-8 -*-
-"""نافذة الطباعة: كل شي بمكان واحد — الطابعة، الورق، الوجهان، النطاق، والسعر."""
-from PySide6.QtCore import QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QIcon, QPixmap
+"""نافذة الطباعة: كل شي بمكان واحد — الطابعة، الورق، الوجهان، النطاق، والسعر.
+
+الشاشة من التصميم المعتمد: الخيارات على اليمين والملخص على اليسار.
+"""
+from PySide6.QtCore import QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFrame, QGridLayout, QHBoxLayout,
-                               QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
-                               QProgressDialog, QPushButton, QScrollArea, QSizePolicy, QSpinBox, QVBoxLayout,
-                               QWidget)
+                               QLabel, QLineEdit, QMenu, QMessageBox, QProgressDialog,
+                               QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
 
 from .. import icons, printjob, theme
-from ..doc import PdfError
 from ..printjob import Cost, RangeError
-from .widgets import Chip, Divider, Segmented, label
+from .widgets import Divider, Segmented, label
 
 SIDES_OPTIONS = [
-    ('single', 'وجه واحد'),
     ('duplex_long', 'وجهين — قلب طويل'),
     ('duplex_short', 'وجهين — قلب قصير'),
+    ('single', 'وجه واحد'),
     ('manual', 'وجهين — قلب يدوي'),
 ]
 
@@ -24,6 +25,8 @@ RANGE_OPTIONS = [
     ('current', 'الصفحة الحالية'),
     ('range', 'نطاق مخصص'),
 ]
+
+QUALITY_OPTIONS = [('400', 'أعلى (400)'), ('300', 'عالية (300)'), ('200', 'عادية (200)')]
 
 
 class PrintDialog(QDialog):
@@ -39,11 +42,12 @@ class PrintDialog(QDialog):
         self.current_page = current_page
         self.worker = None
         self.cost = Cost(0, 0, 0, 0, 1, 40, 0, True)
+        self.services = [item for item in settings.services() if item.get('enabled', True)]
         self.setWindowTitle('طباعة')
         self.setObjectName('Root')
         self.setWindowFlag(Qt.WindowType.Dialog, True)
-        self.setMinimumSize(1020, 760)
-        self.setStyleSheet(theme.sheet() + f'QDialog {{ background: {theme.BG}; }}')
+        self.setMinimumSize(1000, 700)
+        self.setStyleSheet(theme.sheet())
         self.setLayoutDirection(Qt.RightToLeft)
         self._build()
         self._load_defaults()
@@ -52,236 +56,301 @@ class PrintDialog(QDialog):
     # ------------------------------------------------------------------ بناء
     def _build(self):
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(18, 14, 18, 16)
-        outer.setSpacing(12)
-
-        head = QHBoxLayout()
-        head.setSpacing(10)
-        badge = QLabel()
-        badge.setPixmap(icons.pixmap('print', 18, '#FFF3E6'))
-        badge.setFixedSize(34, 34)
-        badge.setAlignment(Qt.AlignCenter)
-        badge.setStyleSheet(f'background: {theme.ACCENT}; border-radius: 12px;')
-        head.addWidget(badge)
-        titles = QVBoxLayout()
-        titles.setSpacing(1)
-        titles.addWidget(label('طباعة', 'H1'))
-        self.subtitle = label('', 'Meta')
-        titles.addWidget(self.subtitle)
-        head.addLayout(titles)
-        head.addStretch(1)
-        close = QPushButton('إغلاق')
-        close.setObjectName('Ghost')
-        close.clicked.connect(self.reject)
-        head.addWidget(close)
-        outer.addLayout(head)
+        outer.setContentsMargins(theme.WINDOW_MARGIN, theme.WINDOW_MARGIN,
+                                 theme.WINDOW_MARGIN, theme.WINDOW_MARGIN)
+        outer.setSpacing(theme.SPACE_MD)
+        outer.addLayout(self._header())
 
         body = QHBoxLayout()
-        body.setSpacing(14)
-        # الملخص على اليمين (أول ما تقع عليه العين)، والخيارات على اليسار
-        body.addWidget(self._summary_panel())
-        # عمود الخيارات داخل تمرير: إذا انفتحت «خيارات متقدمة» ما ينضغط المحتوى
+        body.setSpacing(theme.SPACE_MD)
+        # الخيارات على اليمين (أول ما تقع عليه العين)، والملخص على اليسار
         scroller = QScrollArea()
         scroller.setWidgetResizable(True)
         scroller.setFrameShape(QFrame.NoFrame)
         scroller.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        scroller.setStyleSheet('QScrollArea { background: transparent; }'
-                               ' QScrollArea > QWidget > QWidget { background: transparent; }')
         scroller.setWidget(self._options_panel())
         body.addWidget(scroller, 1)
+        body.addWidget(self._summary_panel())
         outer.addLayout(body, 1)
+
+    def _header(self):
+        row = QHBoxLayout()
+        row.setSpacing(10)
+        badge = QLabel()
+        badge.setFixedSize(44, 44)
+        badge.setAlignment(Qt.AlignCenter)
+        badge.setPixmap(icons.pixmap('print', 22, theme.GOLD))
+        badge.setStyleSheet(f'background: {theme.GRAD_BADGE}; border: 1px solid'
+                            f' rgba(233,185,73,0.42); border-radius: 14px;')
+        row.addWidget(badge)
+        titles = QVBoxLayout()
+        titles.setSpacing(1)
+        titles.addWidget(label('طباعة', 'ScreenTitle'))
+        self.subtitle = label('', 'Meta')
+        titles.addWidget(self.subtitle)
+        row.addLayout(titles)
+        row.addStretch(1)
+        close = QPushButton('إغلاق')
+        close.setObjectName('Outline')
+        close.setMinimumHeight(38)
+        close.clicked.connect(self.reject)
+        row.addWidget(close)
+        return row
+
+    def _field(self, text):
+        widget = label(text, 'FieldLabel')
+        widget.setAlignment(Qt.AlignRight | Qt.AlignAbsolute)
+        return widget
 
     def _options_panel(self):
         panel = QFrame()
         panel.setObjectName('Panel')
         box = QVBoxLayout(panel)
-        box.setContentsMargins(16, 16, 16, 16)
-        box.setSpacing(12)
+        box.setContentsMargins(theme.SPACE_LG, theme.SPACE_MD,
+                               theme.SPACE_LG, theme.SPACE_MD)
+        box.setSpacing(6)
 
-        # ١) الطابعة
-        box.addWidget(label('الطابعة', 'FieldLabel'))
-        self.printer_list = QListWidget()
-        self.printer_list.setFixedHeight(120)
-        self.printer_list.setIconSize(QSize(15, 15))
-        self.printer_list.setStyleSheet(
-            f'QListWidget {{ background: {theme.PANEL_2}; border: 1px solid {theme.EDGE_SOFT};'
-            f' border-radius: 12px; padding: 4px; }}'
-            f'QListWidget::item {{ padding: 6px 10px; border-radius: 9px; color: {theme.TEXT}; }}'
-            f'QListWidget::item:hover {{ background: #241D1F; }}'
-            f'QListWidget::item:selected {{ background: rgba(128,20,53,0.35);'
-            f' border: 1px solid {theme.ACCENT_HOT}; }}')
-        box.addWidget(self.printer_list)
+        # ١) الطابعة: بطاقة الماكينة المثبتة، والاختيار من قائمة عند الضغط
+        self.printer_card = QFrame()
+        self.printer_card.setObjectName('Inset')
+        self.printer_card.setCursor(Qt.PointingHandCursor)
+        self.printer_card.setMinimumHeight(72)
+        card_row = QHBoxLayout(self.printer_card)
+        card_row.setContentsMargins(16, 10, 16, 10)
+        card_row.setSpacing(12)
+        mark = QLabel()
+        mark.setPixmap(icons.pixmap('print', 22, theme.GOLD))
+        mark.setFixedSize(26, 26)
+        card_row.addWidget(mark)
+        printer_text = QVBoxLayout()
+        printer_text.setSpacing(2)
+        self.printer_title = label('ماكينة طباعة مثبتة', 'Body')
+        self.printer_title.setStyleSheet(
+            f'font-size: 14px; font-weight: bold; color: {theme.TEXT};')
+        self.printer_title.setAlignment(Qt.AlignRight | Qt.AlignAbsolute)
         self.printer_note = label('', 'Meta')
-        box.addWidget(self.printer_note)
-        refresh_row = QHBoxLayout()
-        refresh_row.addStretch(1)
+        self.printer_note.setAlignment(Qt.AlignRight | Qt.AlignAbsolute)
+        printer_text.addWidget(self.printer_title)
+        printer_text.addWidget(self.printer_note)
+        card_row.addLayout(printer_text)
+        card_row.addStretch(1)
         self.refresh_printers_button = QPushButton('تحديث القائمة')
-        self.refresh_printers_button.setObjectName('Ghost')
+        self.refresh_printers_button.setObjectName('Outline')
+        self.refresh_printers_button.setMinimumHeight(36)
         self.refresh_printers_button.clicked.connect(self._reload_printers)
-        refresh_row.addWidget(self.refresh_printers_button)
-        box.addLayout(refresh_row)
+        card_row.addWidget(self.refresh_printers_button)
+        box.addWidget(self.printer_card)
 
-        # ٢) مقاس الورق + ٣) الوجهان
-        box.addWidget(Divider())
-        paper_grid = QGridLayout()
-        paper_grid.setHorizontalSpacing(10)
-        paper_grid.setVerticalSpacing(7)
-        paper_grid.addWidget(label('مقاس الورق', 'FieldLabel'), 0, 0)
-        paper_grid.addWidget(label('الطباعة على الوجهين', 'FieldLabel'), 0, 1)
-        self.paper_box = QComboBox()
-        self.paper_box.setMinimumWidth(130)
-        paper_grid.addWidget(self.paper_box, 1, 0)
+        # ٢) مقاس الورق
+        box.addWidget(self._field('مقاس الورق'))
+        self.paper_sizes = []
+        self.paper = Segmented([('A4', 'A4')], 'A4')
+        self.paper.set_compact()
+        self.paper.changed.connect(lambda key: self._refresh())
+        box.addWidget(self.paper)
+
+        # ٣) الوجهان
+        box.addWidget(self._field('الطباعة على الوجوه'))
         self.sides = Segmented(SIDES_OPTIONS, 'duplex_long')
-        self.sides.setMinimumHeight(32)
-        paper_grid.addWidget(self.sides, 1, 1)
-        paper_grid.setColumnStretch(0, 2)
-        paper_grid.setColumnStretch(1, 3)
-        box.addLayout(paper_grid)
+        self.sides.set_compact()
+        self.sides.setMinimumHeight(40)
+        self.sides.changed.connect(self._refresh)
+        box.addWidget(self.sides)
 
         # ٤) نطاق الصفحات
-        box.addWidget(label('نطاق الصفحات', 'FieldLabel'))
+        box.addWidget(self._field('نطاق الصفحات'))
         self.range_mode = Segmented(RANGE_OPTIONS, 'all')
+        self.range_mode.set_compact()
+        self.range_mode.setMinimumHeight(40)
+        self.range_mode.changed.connect(self._range_mode_changed)
         box.addWidget(self.range_mode)
         range_row = QHBoxLayout()
-        range_row.setSpacing(8)
+        range_row.setSpacing(theme.SPACE_SM)
         self.range_edit = QLineEdit()
-        self.range_edit.setPlaceholderText('مثال: 1-5, 8, 11-')
+        self.range_edit.setPlaceholderText('مثال: 1-5، 8، 11')
         self.range_edit.setEnabled(False)
+        self.range_edit.setMinimumHeight(38)
+        self.range_edit.textChanged.connect(self._refresh)
         range_row.addWidget(self.range_edit, 1)
         self.parity = QComboBox()
-        self.parity.addItem('الكل', 'all')
+        self.parity.addItem('كل الصفحات', 'all')
         self.parity.addItem('الفردية فقط', 'odd')
         self.parity.addItem('الزوجية فقط', 'even')
-        range_row.addWidget(self.parity)
+        self.parity.setFixedWidth(150)
+        self.parity.setMinimumHeight(38)
+        self.parity.currentIndexChanged.connect(self._refresh)
+        self.range_apply = QPushButton('الحل')
+        self.range_apply.setObjectName('Seg')
+        self.range_apply.setMinimumHeight(38)
+        self.range_apply.setFixedWidth(80)
+        self.range_apply.clicked.connect(self._apply_range)
+        range_row.addWidget(self.range_apply)
         box.addLayout(range_row)
 
-        # ٥) النسخ
+        # ٥) عدد النسخ: عدّاد − رقم +
+        box.addWidget(self._field('عدد النسخ'))
         copies_row = QHBoxLayout()
-        copies_row.setSpacing(10)
-        copies_row.addWidget(label('عدد النسخ', 'FieldLabel'))
+        copies_row.setSpacing(theme.SPACE_SM)
+        note = label('النسخ تُضاف إلى نفس الطلب', 'Meta')
+        stepper = QFrame()
+        stepper.setObjectName('Inset')
+        stepper.setFixedHeight(40)
+        step_row = QHBoxLayout(stepper)
+        step_row.setContentsMargins(4, 2, 4, 2)
+        step_row.setSpacing(0)
+        minus = QPushButton()
+        minus.setObjectName('Ghost')
+        minus.setFixedSize(32, 32)
+        minus.setIcon(icons.icon('minus', 14, theme.TEXT))
+        minus.setStyleSheet('QPushButton { background: transparent; border: none; }')
+        minus.clicked.connect(lambda: self.copies.setValue(self.copies.value() - 1))
         self.copies = QSpinBox()
         self.copies.setRange(1, 500)
         self.copies.setValue(1)
-        self.copies.setMinimumWidth(90)
-        copies_row.addWidget(self.copies)
+        self.copies.setFixedSize(64, 32)
+        self.copies.setAlignment(Qt.AlignCenter)
+        self.copies.setButtonSymbols(QSpinBox.NoButtons)
+        self.copies.setStyleSheet('QSpinBox { background: transparent; border: none;'
+                                  ' font-size: 15px; }')
+        self.copies.valueChanged.connect(self._refresh)
+        plus = QPushButton()
+        plus.setObjectName('Ghost')
+        plus.setFixedSize(32, 32)
+        plus.setIcon(icons.icon('plus', 14, theme.TEXT))
+        plus.setStyleSheet('QPushButton { background: transparent; border: none; }')
+        plus.clicked.connect(lambda: self.copies.setValue(self.copies.value() + 1))
+        # من اليمين: + ثم الرقم ثم −
+        step_row.addWidget(plus)
+        step_row.addWidget(self.copies)
+        step_row.addWidget(minus)
+        copies_row.addWidget(stepper)
         copies_row.addStretch(1)
+        copies_row.addWidget(note)
         box.addLayout(copies_row)
 
-        # خدمات المكتبة الإضافية: كروت بحدّ ذهبي، كل خدمة كرت
-        box.addWidget(Divider())
-        box.addWidget(label('خدمات المكتبة الإضافية (تُضاف تلقائياً للفاتورة)', 'FieldLabel'))
+        # ٦) خدمات المكتبة: اسم وسعر من الإعدادات
+        box.addWidget(self._field('خدمات إضافية (تُضاف تلقائياً للفاتورة)'))
         services_row = QHBoxLayout()
-        services_row.setSpacing(10)
+        services_row.setSpacing(theme.SPACE_MD)
         self.service_boxes = {}
         self.service_cards = {}
-        for key, name, price in printjob.SERVICES:
+        for item in self.services:
+            key = item['key']
             card = QFrame()
             card.setObjectName('ServiceCard')
             card.setProperty('chosen', False)
+            card.setMinimumHeight(52)
             card_layout = QHBoxLayout(card)
-            card_layout.setContentsMargins(12, 8, 12, 8)
-            card_layout.setSpacing(9)
+            card_layout.setContentsMargins(14, 8, 14, 8)
+            card_layout.setSpacing(10)
             mark = QCheckBox()
             mark.setObjectName('ServiceCheck')
             mark.toggled.connect(self._refresh)
             mark.toggled.connect(lambda checked, widget=card: self._service_toggled(widget, checked))
             self.service_boxes[key] = mark
-            name_label = label(name, 'ServiceName')
-            price_label = label(f'{price:,}', 'ServicePrice')
+            name_label = label(item['name'], 'ServiceName')
+            price_label = label(f"{theme.money(item['price'])} د.ع", 'ServicePrice')
             card_layout.addWidget(mark)
             card_layout.addWidget(name_label)
             card_layout.addStretch(1)
             card_layout.addWidget(price_label)
             self.service_cards[key] = card
             services_row.addWidget(card, 1)
+        if not self.services:
+            empty = label('ما فيه خدمات مضافة — تضيفها من الإعدادات', 'Meta')
+            services_row.addWidget(empty, 1)
         box.addLayout(services_row)
 
-        # خيارات متقدمة: مطوية، وتتذكر حالتها
-        box.addWidget(Divider())
+        # ٧) خيارات متقدمة: مطوية، وتتذكر حالتها
         self.advanced_toggle = QPushButton()
         self.advanced_toggle.setObjectName('Ghost')
         self.advanced_toggle.setCheckable(True)
-        self.advanced_toggle.setMinimumHeight(32)
+        self.advanced_toggle.setMinimumHeight(36)
+        toggle_row = QHBoxLayout(self.advanced_toggle)
+        toggle_row.setContentsMargins(16, 0, 16, 0)
+        toggle_row.setSpacing(8)
+        self.advanced_chevron = QLabel()
+        self.advanced_chevron.setPixmap(icons.pixmap('prev', 14, theme.MUTED))
+        toggle_row.addWidget(self.advanced_chevron)
+        toggle_row.addStretch(1)
+        toggle_row.addWidget(label('خيارات متقدمة', 'Body'))
         self.advanced_toggle.toggled.connect(self._toggle_advanced)
         box.addWidget(self.advanced_toggle)
 
-        self.advanced = QWidget()
+        self.advanced = QFrame()
+        self.advanced.setObjectName('Inset')
         advanced_box = QVBoxLayout(self.advanced)
-        advanced_box.setContentsMargins(0, 0, 0, 0)
-        advanced_box.setSpacing(8)
-
-        orientation_row = QHBoxLayout()
-        orientation_row.setSpacing(10)
-        orientation_row.addWidget(label('الاتجاه', 'FieldLabel'))
-        self.orientation = Segmented([('portrait', 'عمودي'), ('landscape', 'أفقي')], 'portrait')
-        self.orientation.setMinimumHeight(32)
-        orientation_row.addWidget(self.orientation, 1)
-        advanced_box.addLayout(orientation_row)
+        advanced_box.setContentsMargins(14, 10, 14, 10)
+        advanced_box.setSpacing(6)
 
         ink_grid = QGridLayout()
-        ink_grid.setHorizontalSpacing(10)
+        ink_grid.setHorizontalSpacing(theme.SPACE_MD)
         ink_grid.setVerticalSpacing(6)
-        ink_grid.addWidget(label('نوع الحبر', 'FieldLabel'), 0, 0)
-        ink_grid.addWidget(label('سعر الملون', 'FieldLabel'), 0, 1)
-        ink_grid.addWidget(label('سعر الورقة', 'FieldLabel'), 0, 2)
-        self.ink = Segmented(printjob.INK_OPTIONS, 'black')
-        self.ink.setMinimumHeight(32)
-        ink_grid.addWidget(self.ink, 1, 0)
-        self.colour_rate = QSpinBox()
-        self.colour_rate.setRange(0, 100000)
-        self.colour_rate.setSingleStep(5)
-        self.colour_rate.setSuffix(' د.ع')
-        self.colour_rate.setValue(printjob.COLOUR_RATE_DEFAULT)
-        self.colour_rate.setEnabled(False)
-        self.colour_rate.setMinimumWidth(95)
-        ink_grid.addWidget(self.colour_rate, 1, 1)
+        ink_grid.addWidget(self._field('سعر الورقة'), 0, 0)
+        ink_grid.addWidget(self._field('سعر الطباعة الملونة'), 0, 1)
+        ink_grid.addWidget(self._field('جودة الطباعة'), 0, 2)
         self.rate = QSpinBox()
         self.rate.setRange(0, 100000)
         self.rate.setSingleStep(5)
         self.rate.setSuffix(' د.ع')
-        self.rate.setFixedWidth(110)
-        ink_grid.addWidget(self.rate, 1, 2)
-        ink_grid.setColumnStretch(0, 2)
-        ink_grid.setColumnStretch(1, 2)
+        self.rate.setMinimumHeight(38)
+        ink_grid.addWidget(self.rate, 1, 0)
+        self.colour_rate = QSpinBox()
+        self.colour_rate.setRange(0, 100000)
+        self.colour_rate.setSingleStep(5)
+        self.colour_rate.setSuffix(' د.ع')
+        self.colour_rate.setMinimumHeight(38)
+        self.colour_rate.setEnabled(False)
+        ink_grid.addWidget(self.colour_rate, 1, 1)
+        self.quality = Segmented(QUALITY_OPTIONS, '300')
+        self.quality.setMinimumHeight(38)
+        ink_grid.addWidget(self.quality, 1, 2)
+        ink_grid.setColumnStretch(0, 1)
+        ink_grid.setColumnStretch(1, 1)
         ink_grid.setColumnStretch(2, 2)
         advanced_box.addLayout(ink_grid)
-        self.ink_note = label('', 'Meta')
-        advanced_box.addWidget(self.ink_note)
 
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(10)
-        grid.setVerticalSpacing(6)
-        grid.addWidget(label('صفحات بالورقة', 'FieldLabel'), 0, 0)
-        grid.addWidget(label('جودة الطباعة', 'FieldLabel'), 0, 1)
-        self.per_sheet = QComboBox()
-        self.per_sheet.addItem('صفحة واحدة', 1)
-        self.per_sheet.addItem('صفحتان (2-up)', 2)
-        self.per_sheet.setMinimumWidth(130)
-        grid.addWidget(self.per_sheet, 1, 0)
-        self.quality = QComboBox()
-        self.quality.addItem('عالية (300)', 300)
-        self.quality.addItem('اقتصادية (200)', 200)
-        self.quality.addItem('أعلى (400)', 400)
-        self.quality.setMinimumWidth(130)
-        grid.addWidget(self.quality, 1, 1)
-        grid.setColumnStretch(0, 1)
-        grid.setColumnStretch(1, 1)
-        advanced_box.addLayout(grid)
+        row2 = QGridLayout()
+        row2.setHorizontalSpacing(theme.SPACE_MD)
+        row2.setVerticalSpacing(6)
+        row2.addWidget(self._field('نوع الحبر'), 0, 0)
+        row2.addWidget(self._field('اتجاه الصفحة'), 0, 1)
+        self.ink = Segmented(printjob.INK_OPTIONS, 'black')
+        self.ink.setMinimumHeight(38)
+        row2.addWidget(self.ink, 1, 0)
+        self.orientation = Segmented([('portrait', 'عمودي'), ('landscape', 'أفقي')], 'portrait')
+        self.orientation.setMinimumHeight(38)
+        row2.addWidget(self.orientation, 1, 1)
+        row2.setColumnStretch(0, 1)
+        row2.setColumnStretch(1, 1)
+        advanced_box.addLayout(row2)
 
         options_row = QHBoxLayout()
-        options_row.setSpacing(14)
+        options_row.setSpacing(theme.SPACE_LG)
+        self.per_sheet = QCheckBox('صفحتان بالورقة')
+        self.per_sheet.setChecked(True)
         self.booklet = QCheckBox('كتيّب (A5 على A4، خياطة وسطية)')
         self.auto_rotate = QCheckBox('تدوير الصفحات تلقائياً')
         self.auto_rotate.setChecked(True)
         self.reverse = QCheckBox('ترتيب معكوس')
-        options_row.addWidget(self.booklet)
-        options_row.addWidget(self.auto_rotate)
-        options_row.addWidget(self.reverse)
+        for widget in (self.per_sheet, self.booklet, self.auto_rotate, self.reverse):
+            options_row.addWidget(widget)
         options_row.addStretch(1)
         advanced_box.addLayout(options_row)
 
+        parity_row = QHBoxLayout()
+        parity_row.setSpacing(theme.SPACE_SM)
+        parity_row.addWidget(self.parity, 0)
+        parity_row.addWidget(label('أوجه الصفحات', 'Meta'))
+        parity_row.addStretch(1)
+        advanced_box.addLayout(parity_row)
+        self.ink_note = label('', 'Meta')
+        advanced_box.addWidget(self.ink_note)
+
         box.addWidget(self.advanced)
         box.addStretch(1)
+
+        self.printer_card.mousePressEvent = self._pick_printer
         return panel
 
     def _service_toggled(self, card, checked):
@@ -290,9 +359,15 @@ class PrintDialog(QDialog):
         card.style().unpolish(card)
         card.style().polish(card)
 
+    def _apply_range(self):
+        text = (self.range_edit.text() or '').strip()
+        if text:
+            self.range_mode.set_value('custom')
+        self._refresh()
+
     def _toggle_advanced(self, opened):
         self.advanced.setVisible(bool(opened))
-        self.advanced_toggle.setText('خيارات متقدمة  ▾' if opened else 'خيارات متقدمة  ▸')
+        self.advanced_chevron.setPixmap(icons.pixmap('next' if opened else 'prev', 14, theme.MUTED))
         try:
             self.settings.set('advanced_open', bool(opened))
         except Exception:
@@ -301,32 +376,32 @@ class PrintDialog(QDialog):
     def _summary_panel(self):
         panel = QFrame()
         panel.setObjectName('Panel')
-        panel.setFixedWidth(330)
+        panel.setFixedWidth(400)
         box = QVBoxLayout(panel)
-        box.setContentsMargins(16, 14, 16, 14)
+        box.setContentsMargins(theme.SPACE_LG, theme.SPACE_LG,
+                               theme.SPACE_LG, theme.SPACE_LG)
         box.setSpacing(10)
 
-        box.addWidget(label('ملخص الطباعة', 'Section'))
-        self.doc_name = label('', 'DocName', wrap=True)
+        title = label('ملخص الطباعة', 'Section')
+        title.setAlignment(Qt.AlignRight | Qt.AlignAbsolute)
+        box.addWidget(title)
+        self.doc_name = label('', 'Meta', wrap=True)
+        self.doc_name.setAlignment(Qt.AlignRight | Qt.AlignAbsolute)
         box.addWidget(self.doc_name)
-        self.doc_meta = label('', 'Meta')
-        box.addWidget(self.doc_meta)
 
         # معاينة الورقة الفعلية: الوجه الأمامي والخلفي جنب بعض
-        box.addWidget(label('معاينة الورقة الفعلية', 'FieldLabel'))
         sheets_row = QHBoxLayout()
-        sheets_row.setSpacing(10)
+        sheets_row.setSpacing(14)
         self.preview_front = QLabel()
         self.preview_back = QLabel()
         for caption, holder in (('الوجه الأمامي', self.preview_front),
                                 ('الوجه الخلفي', self.preview_back)):
             column = QVBoxLayout()
-            column.setSpacing(4)
-            holder.setFixedSize(96, 126)
+            column.setSpacing(6)
+            holder.setFixedSize(124, 160)
             holder.setAlignment(Qt.AlignCenter)
-            holder.setStyleSheet(
-                f'background: {theme.PANEL_2}; border: 1px solid {theme.EDGE_SOFT};'
-                f' border-radius: 8px;')
+            holder.setStyleSheet(f'background: {theme.PANEL_2}; border: 1px solid {theme.EDGE_SOFT};'
+                                 f' border-radius: 10px;')
             column.addWidget(holder, 0, Qt.AlignHCenter)
             note = label(caption, 'Meta')
             note.setAlignment(Qt.AlignHCenter)
@@ -335,134 +410,174 @@ class PrintDialog(QDialog):
         sheets_row.addStretch(1)
         box.addLayout(sheets_row)
 
+        box.addWidget(Divider())
         self.summary = QGridLayout()
         self.summary.setHorizontalSpacing(12)
-        self.summary.setVerticalSpacing(9)
-        self.summary.setColumnMinimumWidth(0, 120)
+        self.summary.setVerticalSpacing(10)
         box.addLayout(self.summary)
         self.summary_rows = {}
         self._service_row_widgets = {}
-        for row, (key, title) in enumerate([
+        for row, (key, title_text) in enumerate([
                 ('charged', 'الأوراق المحسوبة'),
-                ('spiral', 'سبايرول'), ('press', 'كبس')]):
-            name = label(title, 'Meta')
-            value = label('—', 'Num')
-            value.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+                ('paper', 'مقاس الورق'),
+                ('sides', 'الطباعة على الوجوه'),
+                ('copies', 'عدد النسخ'),
+                ('services', 'خدمات إضافية')]):
+            name = label(title_text, 'Meta')
+            name.setAlignment(Qt.AlignRight | Qt.AlignAbsolute)
+            value = label('—', 'Body')
+            value.setAlignment(Qt.AlignLeft | Qt.AlignVCenter | Qt.AlignAbsolute)
             self.summary.addWidget(name, row, 0)
             self.summary.addWidget(value, row, 1)
             self.summary_rows[key] = value
-            if key in printjob.SERVICE_PRICES:
-                self._service_row_widgets[key] = (name, value)
-                name.setVisible(False)
-                value.setVisible(False)
-
         box.addWidget(Divider())
+
         total_row = QHBoxLayout()
-        total_row.addWidget(label('الإجمالي النهائي', 'FieldLabel'))
-        total_row.addStretch(1)
+        total_row.setSpacing(8)
+        total_label = label('الإجمالي', 'Meta')
+        total_row.addWidget(total_label)
         self.total_label = label('0', 'BigPrice')
         currency = label('د.ع', 'Meta')
         total_row.addWidget(self.total_label)
         total_row.addWidget(currency, 0, Qt.AlignBottom)
+        total_row.addStretch(1)
         box.addLayout(total_row)
-        self.note = label('يتسجل الطلب كعملية بيع في سجل المبيعات', 'Meta')
+        self.note = label('الورقة بوجهين — يُحسب الطلب كاملاً كبيع في سجل المبيعات', 'Meta', wrap=True)
+        self.note.setAlignment(Qt.AlignRight | Qt.AlignAbsolute)
         box.addWidget(self.note)
         box.addStretch(1)
 
+        # وقت الطباعة المتوقع
+        timing = QFrame()
+        timing.setObjectName('Inset')
+        timing_row = QHBoxLayout(timing)
+        timing_row.setContentsMargins(16, 10, 16, 10)
+        timing_row.setSpacing(10)
+        clock = QLabel()
+        clock.setPixmap(icons.pixmap('clock', 16, theme.GOLD))
+        clock.setFixedSize(18, 18)
+        timing_row.addWidget(clock)
+        self.timing = label('', 'Meta')
+        self.timing.setAlignment(Qt.AlignRight | Qt.AlignAbsolute)
+        timing_row.addWidget(self.timing, 1)
+        box.addWidget(timing)
+
         self.print_button = QPushButton('ابدأ الطباعة وتسجيل البيع')
         self.print_button.setObjectName('Primary')
-        self.print_button.setIcon(icons.icon('print', 17, '#FFF3E6'))
-        self.print_button.setIconSize(QSize(17, 17))
-        self.print_button.setMinimumHeight(44)
+        self.print_button.setIcon(icons.icon('print', 18, '#FFF3E6'))
+        self.print_button.setIconSize(QSize(18, 18))
+        self.print_button.setMinimumHeight(52)
         self.print_button.clicked.connect(self._print)
         box.addWidget(self.print_button)
 
         cancel = QPushButton('إلغاء')
         cancel.setObjectName('Ghost')
-        cancel.setMinimumHeight(38)
+        cancel.setMinimumHeight(42)
         cancel.clicked.connect(self.reject)
         box.addWidget(cancel)
         return panel
 
     # ------------------------------------------------------------- التهيئة
+    def _paper_name(self):
+        return self.paper.value() or 'A4'
+
     def _load_defaults(self):
         self.subtitle.setText(f'{self.document.title()} · {self.document.page_count()} صفحة')
         self.doc_name.setText(self.document.title())
-        self.doc_meta.setText(f'{self.document.page_count()} صفحة · A4')
 
         printers = printjob.available_printers()
         self._has_printers = bool(printers)
+        self._printers = list(printers)
         wanted = self.settings.get('printer') or printjob.default_printer()
-        default_name = printjob.default_printer()
-        for name in printers:
-            label_text = name + ('  ·  الافتراضية' if name == default_name else '')
-            item = QListWidgetItem(label_text)
-            item.setData(Qt.UserRole, name)
-            item.setIcon(icons.icon('print', 15, theme.MUTED))
-            self.printer_list.addItem(item)
-            if name == wanted:
-                self.printer_list.setCurrentItem(item)
-        if printers and self.printer_list.currentRow() < 0:
-            self.printer_list.setCurrentRow(0)
-        if not printers:
-            item = QListWidgetItem('ما لكيت طابعة مثبتة')
-            self.printer_list.addItem(item)
-            self.printer_note.setText('وصل طابعة وشغّلها، بعدين افتح النافذة من جديد.')
-            self.print_button.setEnabled(False)
+        self._printer = wanted if wanted in printers else (printers[0] if printers else '')
+        self._update_printer_card()
 
-        self.paper_box.clear()
-        for name in printjob.paper_sizes_for(self._printer_name() if printers else ''):
-            self.paper_box.addItem(name)
-        paper = self.settings.get('paper') or 'A4'
-        index = self.paper_box.findText(paper)
-        if index >= 0:
-            self.paper_box.setCurrentIndex(index)
-
+        self._rebuild_paper(self._printer)
         self.rate.setValue(int(self.settings.get('price_per_sheet') or 40))
-        self.colour_rate.setValue(int(self.settings.get('colour_rate') or printjob.COLOUR_RATE_DEFAULT))
+        self.colour_rate.setValue(int(self.settings.get('colour_rate')
+                                      or printjob.COLOUR_RATE_DEFAULT))
         ink = self.settings.get('ink') or 'black'
         self.ink.set_value(ink)
         self.colour_rate.setEnabled(ink == 'colour')
-        copies = 1
-        self.copies.setValue(copies)
+        self.copies.setValue(1)
         per = int(self.settings.get('pages_per_sheet') or 2)
-        self.per_sheet.setCurrentIndex(0 if per == 1 else 1)
+        self.per_sheet.setChecked(per != 1)
         sides = self.settings.get('sides') or 'duplex_long'
         self.sides.set_value(sides)
-        quality = int(self.settings.get('quality_dpi') or 300)
-        q_index = self.quality.findData(quality)
-        if q_index >= 0:
-            self.quality.setCurrentIndex(q_index)
+        quality = str(int(self.settings.get('quality_dpi') or 300))
+        self.quality.set_value(quality)
 
-        opened = bool(self.settings.get('advanced_open'))
+        raw = self.settings.get('advanced_open')
+        opened = True if raw is None else bool(raw)
         self.advanced_toggle.blockSignals(True)
         self.advanced_toggle.setChecked(opened)
         self.advanced_toggle.blockSignals(False)
         self._toggle_advanced(opened)
 
-        self.printer_list.currentRowChanged.connect(self._printer_changed)
         self.ink.changed.connect(self._ink_changed)
         self.colour_rate.valueChanged.connect(self._refresh)
-        self.paper_box.currentTextChanged.connect(self._refresh)
         self.orientation.changed.connect(self._refresh)
-        self.sides.changed.connect(self._refresh)
-        self.range_mode.changed.connect(self._range_mode_changed)
-        self.range_edit.textChanged.connect(self._refresh)
-        self.parity.currentIndexChanged.connect(self._refresh)
         self.reverse.toggled.connect(self._refresh)
-        self.per_sheet.currentIndexChanged.connect(self._refresh)
-        self.copies.valueChanged.connect(self._refresh)
-        self.quality.currentIndexChanged.connect(self._refresh)
+        self.per_sheet.toggled.connect(self._refresh)
+        self.quality.changed.connect(self._refresh)
         self.booklet.toggled.connect(self._refresh)
-
         self.auto_rotate.toggled.connect(self._refresh)
         self.rate.valueChanged.connect(self._refresh)
 
-    def _printer_name(self):
-        item = self.printer_list.currentItem()
-        if item is None:
-            return ''
-        return item.data(Qt.UserRole) or item.text()
+    def _rebuild_paper(self, printer_name):
+        sizes = printjob.paper_sizes_for(printer_name) if printer_name else printjob.PAPER_CHOICES
+        sizes = list(sizes or printjob.PAPER_CHOICES)[:4]
+        current = self.settings.get('paper') or 'A4'
+        if current not in sizes:
+            current = 'A4' if 'A4' in sizes else sizes[0]
+        self.paper_sizes = sizes
+        new = Segmented([(name, name) for name in sizes], current)
+        new.set_compact()
+        new.setMinimumHeight(40)
+        new.changed.connect(lambda key: self._refresh())
+        layout = self.paper.parentWidget().layout() if self.paper.parentWidget() else None
+        if layout is not None:
+            layout.replaceWidget(self.paper, new)
+        old = self.paper
+        old.setParent(None)
+        old.deleteLater()
+        self.paper = new
+
+    def _update_printer_card(self):
+        if self._printer:
+            ink = 'ملون' if (self.ink.value() if hasattr(self, 'ink') else 'black') == 'colour' else 'أسود'
+            self.printer_title.setText('ماكينة طباعة مثبتة')
+            self.printer_note.setText(
+                f'{self._printer} — جاهزة · ورق {self.settings.get("paper") or "A4"} · {ink}')
+            self.printer_note.setStyleSheet(f'font-size: 12px; color: {theme.TEXT};')
+        else:
+            self.printer_note.setText('ما لكيت طابعة مثبتة — وصل طابعة وشغّلها')
+            self.printer_note.setStyleSheet(f'font-size: 12px; color: {theme.GOLD};')
+        self.printer_card.setCursor(Qt.PointingHandCursor if self._printers else Qt.ArrowCursor)
+
+    def _pick_printer(self, event):
+        """قائمة الطابعات المثبتة."""
+        if not self._printers:
+            return
+        menu = QMenu(self)
+        default_name = printjob.default_printer()
+        chosen = None
+        for name in self._printers:
+            text = name + ('  ·  الافتراضية' if name == default_name else '')
+            action = menu.addAction(text)
+            action.setCheckable(True)
+            action.setChecked(name == self._printer)
+            if name == self._printer:
+                chosen = action
+        picked = menu.exec(self.printer_card.mapToGlobal(
+            self.printer_card.rect().bottomLeft()))
+        if picked is None:
+            return
+        index = list(menu.actions()).index(picked)
+        self._printer = self._printers[index]
+        self._update_printer_card()
+        self._rebuild_paper(self._printer)
+        self._refresh()
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -472,43 +587,15 @@ class PrintDialog(QDialog):
 
     def _reload_printers(self):
         """يعيد قراءة طابعات ويندوز: طابعة تُضاف بعد فتح البرنامج تظهر هنا."""
-        current = self._printer_name()
         printers = printjob.available_printers()
         self._has_printers = bool(printers)
+        self._printers = list(printers)
         default_name = printjob.default_printer()
-        wanted = current if current in printers else (self.settings.get('printer')
-                                                      or default_name)
-        self.printer_list.blockSignals(True)
-        self.printer_list.clear()
-        for name in printers:
-            text = name + ('  ·  الافتراضية' if name == default_name else '')
-            item = QListWidgetItem(text)
-            item.setData(Qt.UserRole, name)
-            item.setIcon(icons.icon('print', 15, theme.MUTED))
-            self.printer_list.addItem(item)
-            if name == wanted:
-                self.printer_list.setCurrentItem(item)
-        self.printer_list.blockSignals(False)
-        if printers and self.printer_list.currentRow() < 0:
-            self.printer_list.setCurrentRow(0)
-        if not printers:
-            self.printer_list.addItem('ما لكيت طابعة مثبتة')
-            self.printer_note.setText('وصل طابعة وشغّلها، بعدين اضغط «تحديث القائمة».')
-        else:
-            self.printer_note.setText(f'{len(printers)} طابعة مثبتة')
-        self.printer_list.setEnabled(bool(printers))
-        self._refresh()
-
-    def _printer_changed(self, row):
-        name = self._printer_name() if row >= 0 else ''
-        current = self.paper_box.currentText()
-        self.paper_box.blockSignals(True)
-        self.paper_box.clear()
-        for size in printjob.paper_sizes_for(name):
-            self.paper_box.addItem(size)
-        index = self.paper_box.findText(current)
-        self.paper_box.setCurrentIndex(max(0, index))
-        self.paper_box.blockSignals(False)
+        if self._printer not in printers:
+            self._printer = (self.settings.get('printer') if self.settings.get('printer') in printers
+                             else (default_name if default_name in printers
+                                   else (printers[0] if printers else '')))
+        self._update_printer_card()
         self._refresh()
 
     def _range_mode_changed(self, mode):
@@ -529,9 +616,12 @@ class PrintDialog(QDialog):
         except RangeError:
             return []
 
+    def _service_prices(self):
+        return {item['key']: item['price'] for item in self.services}
+
     def _refresh(self):
         pages = self._selected_pages()
-        per = self.per_sheet.currentData() or 2
+        per = 2 if self.per_sheet.isChecked() else 1
         booklet = self.booklet.isChecked()
         sides_key = self.sides.value() or 'single'
         duplex = sides_key != 'single'
@@ -540,23 +630,25 @@ class PrintDialog(QDialog):
                                  services={key: widget.isChecked()
                                            for key, widget in self.service_boxes.items()},
                                  ink=self.ink.value() or 'black',
-                                 colour_rate=self.colour_rate.value())
+                                 colour_rate=self.colour_rate.value(),
+                                 service_prices=self._service_prices())
         self.cost = cost
         sides = printjob.build_sides(pages, 1 if booklet else per, booklet)
         self._sides = sides
         self._pages = pages
 
-        self.doc_meta.setText(
-            f'{self.document.page_count()} صفحة · {self.paper_box.currentText()} · '
-            f'{dict(SIDES_OPTIONS).get(sides_key, "—")}')
-        self.summary_rows['charged'].setText(f'{cost.charged} ورقة')
-        for key in ('spiral', 'press'):
-            chosen = self.service_boxes[key].isChecked()
-            row_name, row_value = self._service_row_widgets[key]
-            row_name.setVisible(chosen)
-            row_value.setVisible(chosen)
-            row_value.setText(f'{getattr(cost, key):,} د.ع')
+        self.summary_rows['charged'].setText(f'{theme.money(cost.charged)} ورقة')
+        self.summary_rows['paper'].setText(f'{self._paper_name()} — 210×297 ملم'
+                                          if self._paper_name() == 'A4' else self._paper_name())
+        self.summary_rows['sides'].setText(dict(SIDES_OPTIONS).get(sides_key, '—').split('—')[-1].strip()
+                                           if '—' in dict(SIDES_OPTIONS).get(sides_key, '')
+                                           else dict(SIDES_OPTIONS).get(sides_key, '—'))
+        self.summary_rows['copies'].setText(str(self.copies.value()))
+        chosen = [item['name'] for item in self.services if self.service_boxes[item['key']].isChecked()]
+        self.summary_rows['services'].setText('، '.join(chosen) if chosen else '—')
         self.total_label.setText(f'{cost.total:,}')
+        self.timing.setText(f'حوالي {self._estimate_minutes(cost)} دقائق · '
+                            f'{theme.money(cost.charged)} ورقة')
 
         error = ''
         if not pages:
@@ -565,14 +657,21 @@ class PrintDialog(QDialog):
         hint = self._colour_hint()
         if hint:
             self.ink_note.setText(hint)
-        rule = ('الورقة بوجهين = صفحتين · ' if duplex else 'الورقة بوجه واحد = صفحة · ')
-        self.note.setText(error or rule + 'يتسجل الطلب كعملية بيع في سجل المبيعات')
+        rule = ('الورقة بوجهين — يُحسب الطلب كاملاً كبيع في سجل المبيعات' if duplex
+                else 'الورقة بوجه واحد — يُحسب الطلب كاملاً كبيع في سجل المبيعات')
+        self.note.setText(error or rule)
+        self._update_printer_card()
 
         if sides:
             QTimer.singleShot(0, lambda: self._draw_previews(sides))
         else:
             self.preview_front.clear()
             self.preview_back.clear()
+
+    def _estimate_minutes(self, cost):
+        """وقت تقريبي: كل ورقة تُطبع بوجهين تاخذ ثانيتين تقريباً."""
+        sheets = max(1, cost.paper_sheets)
+        return max(1, round(sheets * 2 / 60))
 
     def _ink_changed(self, mode):
         colour = mode == 'colour'
@@ -599,7 +698,7 @@ class PrintDialog(QDialog):
                 holder.clear()
                 continue
             try:
-                image = printjob.preview_sheet(self.document, side, width=150,
+                image = printjob.preview_sheet(self.document, side, width=170,
                                                auto_rotate=self.auto_rotate.isChecked())
             except Exception:
                 holder.clear()
@@ -608,7 +707,7 @@ class PrintDialog(QDialog):
                 holder.clear()
                 continue
             holder.setPixmap(QPixmap.fromImage(image).scaled(
-                92, 122, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+                120, 156, Qt.KeepAspectRatio, Qt.SmoothTransformation))
 
     # -------------------------------------------------------------- الطباعة
     def _print(self):
@@ -620,14 +719,14 @@ class PrintDialog(QDialog):
             return
         manual = self.sides.value() == 'manual'
         self.settings.set('price_per_sheet', self.rate.value())
-        self.settings.set('paper', self.paper_box.currentText())
-        self.settings.set('pages_per_sheet', self.per_sheet.currentData() or 2)
+        self.settings.set('paper', self._paper_name())
+        self.settings.set('pages_per_sheet', 2 if self.per_sheet.isChecked() else 1)
         self.settings.set('sides', self.sides.value() or 'single')
-        self.settings.set('quality_dpi', self.quality.currentData() or 300)
+        self.settings.set('quality_dpi', int(self.quality.value() or 300))
         self.settings.set('ink', self.ink.value() or 'black')
         self.settings.set('colour_rate', self.colour_rate.value())
-        if self._printer_name():
-            self.settings.set('printer', self._printer_name())
+        if self._printer:
+            self.settings.set('printer', self._printer)
 
         passes = [sides]
         if manual:
@@ -656,8 +755,8 @@ class PrintDialog(QDialog):
         progress.setLayoutDirection(Qt.RightToLeft)
         worker = printjob.PrintWorker(
             self.document, sides,
-            self._printer_name(),
-            self.paper_box.currentText(), self.orientation.value() == 'landscape',
+            self._printer,
+            self._paper_name(), self.orientation.value() == 'landscape',
             self.sides.value() or 'single', self.copies.value(),
             auto_rotate=self.auto_rotate.isChecked())
         self.worker = worker
@@ -686,8 +785,8 @@ class PrintDialog(QDialog):
             'unit_price': self.cost.rate,
             'total': self.cost.total,
             'mode': self.sides.value() or 'single',
-            'paper': self.paper_box.currentText(),
-            'printer': self._printer_name(),
+            'paper': self._paper_name(),
+            'printer': self._printer,
             'file': self.document.path,
             'spiral': self.cost.spiral,
             'press': self.cost.press,

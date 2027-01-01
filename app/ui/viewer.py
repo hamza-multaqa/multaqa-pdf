@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QAbstractScrollArea, QFrame
 
 from .. import theme
 
-GAP = theme.PAGE_MARGIN      # الفراغ بين الصفحات
+GAP = theme.PAGE_MARGIN + 10      # الفراغ بين الصفحات
 MARGIN = theme.PAGE_MARGIN   # هامش حول الصفحة
 CACHE_PAGES = 6   # كم صفحة مرسومة نحتفظ بيها
 
@@ -290,13 +290,6 @@ class PageView(QAbstractScrollArea):
             hits = self._highlights.get(index)
             if hits:
                 self._paint_hits(painter, screen, index, hits)
-        # رقم الصفحة الحالية كعلامة صغيرة
-        painter.setPen(QColor(theme.DIM))
-        font = QFont(theme.FONT_NUM)
-        font.setPointSizeF(9)
-        painter.setFont(font)
-        painter.drawText(QRect(visible.width() - 70, 6, 60, 18),
-                         Qt.AlignRight | Qt.AlignVCenter, f'{self.current + 1}')
 
     def _paint_hits(self, painter, screen, index, hits):
         width_pt, height_pt = self.document.size(index)

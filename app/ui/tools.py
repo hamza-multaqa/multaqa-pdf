@@ -1,62 +1,55 @@
 # -*- coding: utf-8 -*-
-"""لوحة الأدوات على اليسار: شبكة أدوات بأيقونات ملوّنة، مثل لوحة أكروبات.
+"""لوحة الأدوات على اليمين: شبكة أدوات بأيقونات ذهبية على شارة عنابية.
 
 الأداة اللي تشتغل بهذي النسخة تنضغط وتنفّذ؛ واللي بعده ما انبنى تطلع باهتة
 ومكتوب عليها «قريباً»، وما تنضغط.
 """
 from PySide6.QtCore import QSize, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton,
                                QSizePolicy, QVBoxLayout, QWidget)
 
 from .. import icons, theme
-from .widgets import Divider, label
+from .widgets import label
 
 
 class ToolTile(QFrame):
-    """بلاطة أداة: أيقونة ملوّنة، الاسم تحتها، وشريط «قريباً» إذا مو جاهزة."""
+    """بلاطة أداة: شارة عنابية بأيقونة ذهبية، والاسم تحتها."""
 
     clicked = Signal(str)
 
-    def __init__(self, key, title, icon_name, color, ready=True, parent=None):
+    def __init__(self, key, title, icon_name, ready=True, parent=None):
         super().__init__(parent)
         self.key = key
         self.ready = ready
         self.setObjectName('ToolTile')
         self.setCursor(Qt.PointingHandCursor if ready else Qt.ArrowCursor)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-        self.setMinimumHeight(124)
-        self.setStyleSheet(
-            f"QFrame#ToolTile {{ background: {theme.PANEL_2}; border: 1px solid {theme.EDGE_SOFT};"
-            f" border-radius: 14px; }}"
-            f"QFrame#ToolTile:hover {{ background: #241D1F; border: 1px solid {color}; }}")
+        self.setMinimumHeight(116)
 
         box = QVBoxLayout(self)
-        box.setContentsMargins(8, 16, 8, 12)
-        box.setSpacing(8)
+        box.setContentsMargins(6, 16, 6, 12)
+        box.setSpacing(10)
 
         badge = QLabel()
+        badge.setObjectName('ToolBadge')
         badge.setFixedSize(48, 48)
         badge.setAlignment(Qt.AlignCenter)
-        badge.setStyleSheet(
-            f'background: rgba({self._rgb(color)}, 0.16); border-radius: 14px;')
-        badge.setPixmap(icons.pixmap(icon_name, 26, color))
+        badge.setPixmap(icons.pixmap(icon_name, 24, theme.GOLD))
         box.addWidget(badge, 0, Qt.AlignHCenter)
 
         name = QLabel(title)
+        name.setObjectName('ToolName')
         name.setAlignment(Qt.AlignCenter)
         name.setWordWrap(True)
-        name.setStyleSheet(f'font-size: 12px; font-weight: bold; color: {theme.TEXT};')
         box.addWidget(name)
         box.addStretch(1)
 
-        # شارة صغيرة بالزاوية للأدوات اللي توصل بالنسخة الجاية
         self.soon = QLabel('قريباً', self) if not ready else None
         if self.soon is not None:
             self.soon.setAlignment(Qt.AlignCenter)
             self.soon.setStyleSheet(
-                f'background: rgba(243,193,94,0.14); color: {theme.GOLD};'
-                f'border: 1px solid rgba(243,193,94,0.30); border-radius: 8px;'
+                f'background: rgba(233,185,73,0.14); color: {theme.GOLD};'
+                f'border: 1px solid rgba(233,185,73,0.30); border-radius: 8px;'
                 f'font-size: 9.5px; padding: 1px 6px;')
             self.soon.adjustSize()
 
@@ -66,26 +59,22 @@ class ToolTile(QFrame):
             self.soon.adjustSize()
             self.soon.move(self.width() - self.soon.width() - 8, 8)
 
-    @staticmethod
-    def _rgb(color):
-        parsed = QColor(color)
-        return f'{parsed.red()}, {parsed.green()}, {parsed.blue()}'
-
     def mousePressEvent(self, event):
         if self.ready and event.button() == Qt.LeftButton:
             self.clicked.emit(self.key)
         super().mousePressEvent(event)
 
 
+# ترتيب الشبكة من اليمين لليسار، صفّاً صفّاً — مثل التصميم المعتمد
 TOOLS = [
-    ('merge', 'دمج ملفات', 'merge', '#7C6CF0', True),
-    ('organize', 'تنظيم الصفحات', 'thumbs', '#4FBF7A', True),
-    ('blank', 'صفحة فارغة', 'blank', '#3FB6C8', True),
-    ('export_images', 'تصدير صور', 'image', '#E0A93C', True),
-    ('images_to_pdf', 'صور إلى PDF', 'doc_add', '#5B8DEF', True),
-    ('word_to_pdf', 'وورد إلى PDF', 'word', '#9B6BD8', True),
-    ('edit_text', 'تعديل النص', 'edit', '#E0629A', True),
-    ('protect', 'حماية / حجب', 'shield', '#D8574F', True),
+    ('merge', 'دمج ملفات', 'merge', True),
+    ('organize', 'تنظيم الصفحات', 'thumbs', True),
+    ('blank', 'إضافة صفحة', 'doc_add', True),
+    ('export_images', 'تصدير صور', 'image', True),
+    ('word_to_pdf', 'وورد إلى PDF', 'word', True),
+    ('images_to_pdf', 'صور إلى PDF', 'doc_image', True),
+    ('edit_text', 'تعديل النص', 'edit', True),
+    ('protect', 'حجب المحتوى', 'shield', True),
 ]
 
 
@@ -96,45 +85,70 @@ class ToolsPanel(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName('Panel')
-        self.setFixedWidth(212)
+        self.setAttribute(Qt.WA_StyledBackground, True)
+        self.setFixedWidth(theme.TOOLS_WIDTH)
         box = QVBoxLayout(self)
         box.setContentsMargins(theme.SPACE_MD, theme.SPACE_MD,
                                theme.SPACE_MD, theme.SPACE_MD)
         box.setSpacing(theme.SPACE_SM)
-        head = label('الأدوات', 'Section')
-        head.setContentsMargins(4, 0, 4, 0)
-        box.addWidget(head)
-        box.addWidget(Divider())
+
+        head = QHBoxLayout()
+        head.setSpacing(6)
+        self.collapse_button = QPushButton()
+        self.collapse_button.setObjectName('Ghost')
+        self.collapse_button.setFixedSize(28, 28)
+        self.collapse_button.setIcon(icons.icon('next', 14, theme.MUTED))
+        self.collapse_button.setCursor(Qt.PointingHandCursor)
+        self.collapse_button.setToolTip('اطوِ الأدوات')
+        self.collapse_button.clicked.connect(self._toggle_collapsed)
+        title = label('الأدوات', 'Section')
+        head.addWidget(title)
+        head.addStretch(1)
+        head.addWidget(self.collapse_button)
+        box.addLayout(head)
+        box.addSpacing(2)
+
+        self.body = QWidget()
+        body_box = QVBoxLayout(self.body)
+        body_box.setContentsMargins(0, 0, 0, 0)
+        body_box.setSpacing(theme.SPACE_SM)
 
         grid = QGridLayout()
         grid.setHorizontalSpacing(10)
         grid.setVerticalSpacing(10)
         self.tiles = {}
-        for index, (key, title, icon_name, color, ready) in enumerate(TOOLS):
-            tile = ToolTile(key, title, icon_name, color, ready)
+        for index, (key, title_text, icon_name, ready) in enumerate(TOOLS):
+            tile = ToolTile(key, title_text, icon_name, ready)
             tile.clicked.connect(self.tool.emit)
             self.tiles[key] = tile
             grid.addWidget(tile, index // 2, index % 2)
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 1)
-        box.addLayout(grid)
-        box.addSpacing(theme.SPACE_MD)
+        body_box.addLayout(grid)
+        body_box.addStretch(1)
 
         # الطباعة أهم زر بالبرنامج: تحت الشبكة، عريض وواضح
         self.print_button = QPushButton('طباعة')
         self.print_button.setObjectName('Primary')
         self.print_button.setIcon(icons.icon('print', 22, '#FFF3E6'))
         self.print_button.setIconSize(QSize(22, 22))
-        self.print_button.setMinimumHeight(54)
+        self.print_button.setMinimumHeight(56)
         self.print_button.setCursor(Qt.PointingHandCursor)
         self.print_button.setStyleSheet(
-            'QPushButton { font-size: 16px; font-weight: bold; border-radius: 14px; padding: 12px; }')
+            'QPushButton { font-size: 17px; font-weight: bold; border-radius: 16px; padding: 12px; }')
         self.print_button.clicked.connect(self.print_requested)
-        box.addWidget(self.print_button)
-        box.addStretch(1)
-        self.hint = label('', 'Meta')
-        self.hint.setWordWrap(True)
-        box.addWidget(self.hint)
+        body_box.addWidget(self.print_button)
+
+        self.hint = label('Alt + P', 'Meta')
+        self.hint.setAlignment(Qt.AlignCenter)
+        body_box.addWidget(self.hint)
+        box.addWidget(self.body, 1)
+
+    def _toggle_collapsed(self):
+        shown = self.body.isVisible()
+        self.body.setVisible(not shown)
+        self.collapse_button.setIcon(icons.icon('prev' if shown else 'next', 14, theme.MUTED))
+        self.collapse_button.setToolTip('افتح الأدوات' if shown else 'اطوِ الأدوات')
 
     def set_enabled_tools(self, enabled):
         """أدوات تحتاج ملف مفتوح تنطفي لما ما فيه ملف."""

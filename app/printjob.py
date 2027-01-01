@@ -178,14 +178,16 @@ class Cost:
     unit_rate: int = 0        # سعر الورقة المستخدم فعلاً
 
 
-def services_total(services=None, copies=1, mode=None):
+def services_total(services=None, copies=1, mode=None, prices=None):
     """قيمة كل خدمة على حدة، ومجموعها، حسب قاعدة ADDON_MODE."""
     chosen = services or {}
     rule = mode or ADDON_MODE
     times = max(1, int(copies)) if rule == 'copy' else 1
+    override = prices or {}
     parts = {}
     for key, _, price in SERVICES:
-        parts[key] = int(price) * times if chosen.get(key) else 0
+        value = int(override.get(key, price))
+        parts[key] = value * times if chosen.get(key) else 0
     return parts, sum(parts.values())
 
 
@@ -219,7 +221,7 @@ def page_has_colour(document, index, tolerance=26):
 
 def estimate(pages, pages_per_sheet=2, copies=1, rate=40, duplex=True, booklet=False,
              spiral=False, press=False, addon_mode=None, services=None,
-             ink='black', colour_rate=COLOUR_RATE_DEFAULT):
+             ink='black', colour_rate=COLOUR_RATE_DEFAULT, service_prices=None):
     """نفس حساب تطبيق المكتبة حرفياً: الوجهين ورقة تحمل صفحتين، والوجه الواحد صفحة.
 
     240 صفحة وجهين = 120 ورقة = 4,800 دينار على 40 — نفس الرقم اللي يطلع بالمكتبة.
@@ -245,7 +247,7 @@ def estimate(pages, pages_per_sheet=2, copies=1, rate=40, duplex=True, booklet=F
         chosen['spiral'] = True
     if press:
         chosen['press'] = True
-    parts, extras = services_total(chosen, copies, addon_mode)
+    parts, extras = services_total(chosen, copies, addon_mode, service_prices)
     return Cost(pages=pages, sides=sides, charged=charged, paper_sheets=paper_sheets,
                 copies=copies, rate=rate, total=sheets_total + extras, duplex=both_sides,
                 ink=ink, unit_rate=unit_rate,
