@@ -70,6 +70,8 @@ def main():
     application.setWindowIcon(app_icon())
     load_fonts()
     settings = Settings()
+    # إعدادات الطباعة تبدأ من الاستندر كل تشغيل: ما نتذكر آخر تغيير للمستخدم
+    settings.reset_print_defaults()
     # شكل البرنامج كما اختاره المستخدم: الخط وحجمه ولون الأيقونات
     prefs.apply(settings)
     font = QFont(theme.FONT)

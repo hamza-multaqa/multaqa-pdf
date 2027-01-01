@@ -295,7 +295,7 @@ class PrintDialog(QDialog):
         self.paper = Combo([('A4', 'A4')], 'A4')
         self.sides = Combo(SIDES_OPTIONS, 'duplex_long')
         self.quality = Combo(QUALITY_OPTIONS, '300')
-        self.per_sheet = Combo([('1', '1'), ('2', '2')], '2')
+        self.per_sheet = Combo([('1', '1'), ('2', '2')], '1')
         self.scale = Combo(printjob.SCALE_OPTIONS, 'default')
         self.scale_percent = QSpinBox()
         self.scale_percent.setRange(10, 400)
@@ -613,13 +613,13 @@ class PrintDialog(QDialog):
         self._rebuild_media(self._printer)
         self.rate.setValue(int(self.settings.get('price_per_sheet') or 40))
         self.copies.setValue(1)
-        per = int(self.settings.get('pages_per_sheet') or 2)
+        per = int(self.settings.get('pages_per_sheet') or 1)
         self.per_sheet.set_value('2' if per != 1 else '1')
         sides = self.settings.get('sides') or 'duplex_long'
         self.sides.set_value(sides)
         quality = str(int(self.settings.get('quality_dpi') or 300))
         self.quality.set_value(quality)
-        # القياس يتذكر آخر اختيار — والعرض ما يطلق الإشارة، فنضبط الصف يدوياً
+        # القياس يبدأ من الاستندر كل تشغيل — والعرض ما يطلق الإشارة، فنضبط الصف يدوياً
         self.scale.set_value(self.settings.get('scale_mode') or 'default')
         try:
             self.scale_percent.setValue(int(self.settings.get('scale_percent') or 100))
@@ -738,7 +738,7 @@ class PrintDialog(QDialog):
 
     def _refresh(self):
         pages = self._selected_pages()
-        per = 2 if (self.per_sheet.value() or '2') == '2' else 1
+        per = 2 if (self.per_sheet.value() or '1') == '2' else 1
         booklet = self.booklet.isChecked()
         sides_key = self.sides.value() or 'single'
         duplex = sides_key != 'single'

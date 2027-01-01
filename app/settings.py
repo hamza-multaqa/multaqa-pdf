@@ -9,11 +9,12 @@ from .paths import app_home
 DEFAULTS = {
     'price_per_sheet': 40,      # دينار عن كل ورقة (كل وجه مطبوع)
     'paper': 'A4',
-    'pages_per_sheet': 2,
+    'pages_per_sheet': 1,
     'sides': 'duplex_long',     # single | duplex_long | duplex_short | manual
     'quality_dpi': 300,
     'scale_mode': 'default',
     'scale_percent': 100,
+    'media_type': 'plain',      # plain | thick | glossy | photo | labels
     'printer': '',
     'recent': [],               # آخر الملفات المفتوحة، الأحدث أولاً
     'last_dir': '',
@@ -26,6 +27,12 @@ DEFAULTS = {
     ],
     'colour_rate': 100,
 }
+
+
+# إعدادات الطباعة اللي ترجع للاستندر كل مرة يفتح البرنامج (قرار حمزة):
+# أي تغيير يسويه المستخدم يظل للجلسة الحالية بس، وما يتذكر بين التشغيلات.
+PRINT_RESET_KEYS = ('paper', 'pages_per_sheet', 'sides', 'quality_dpi',
+                    'scale_mode', 'scale_percent', 'media_type')
 
 
 class Settings:
@@ -60,6 +67,20 @@ class Settings:
     def set(self, key, value):
         self.data[key] = value
         self.save()
+
+    def reset_print_defaults(self):
+        """يرجّع إعدادات الطباعة للاستندر. ينفّذ مرة عند تشغيل البرنامج.
+
+        الطابعة والسعر والخدمات ما تنلمس — الثابت هو خيارات الورق والطباعة بس.
+        """
+        changed = False
+        for key in PRINT_RESET_KEYS:
+            if self.data.get(key) != DEFAULTS[key]:
+                self.data[key] = DEFAULTS[key]
+                changed = True
+        if changed:
+            self.save()
+        return changed
 
     # ------------------------------------------------------------- الخدمات
     def services(self):
