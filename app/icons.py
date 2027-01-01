@@ -197,7 +197,13 @@ def _shield(p, r):
     p.drawPath(path)
 
 
+def _cross(p, r):
+    p.drawLine(QPointF(r.x() + 3.5, r.y() + 3.5), QPointF(r.right() - 3.5, r.bottom() - 3.5))
+    p.drawLine(QPointF(r.right() - 3.5, r.y() + 3.5), QPointF(r.x() + 3.5, r.bottom() - 3.5))
+
+
 DRAWERS = {
+    'close': _cross,
     'image': _image, 'doc_add': _doc_add, 'word': _word, 'shield': _shield,
     'doc_image': _doc_image, 'cart': _cart, 'clock': _clock,
     'doc': _doc, 'print': _print, 'search': _search, 'plus': _plus, 'minus': _minus,

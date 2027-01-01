@@ -25,6 +25,28 @@ def _command(exe):
     return f'"{exe}" "%1"'
 
 
+def _pdf_file_icon():
+    """أيقونة ملف PDF: ننسخها من حزمة البرنامج لمجلد الإعدادات ونرجّع مسارها.
+
+    لازم تكون ملف على القرص لأن ويندوز يقرأ منها أيقونة الملفات المرتبطة.
+    """
+    try:
+        from .paths import app_home, assets_dir
+    except Exception:
+        return ''
+    source = assets_dir() / 'pdf-file.ico'
+    if not source.is_file():
+        return ''
+    target = app_home() / 'pdf-file.ico'
+    try:
+        data = source.read_bytes()
+        if not target.is_file() or target.read_bytes() != data:
+            target.write_bytes(data)
+    except OSError:
+        return ''
+    return str(target)
+
+
 def register_pdf_handler(settings=None):
     """يسجّل البرنامج كمشغّل PDF. يرجع True إذا انكتب شي، أو False إذا ما نقدر.
 
@@ -49,7 +71,9 @@ def register_pdf_handler(settings=None):
         return False
 
     command = _command(exe)
-    icon = f'{exe},0'
+    # أيقونة ملفات PDF غير أيقونة البرنامج: ورقة عنابية بشارة PDF
+    pdf_icon = _pdf_file_icon()
+    icon = f'"{pdf_icon}",0' if pdf_icon else f'{exe},0'
 
     def set_value(root, path, name, value):
         with winreg.CreateKeyEx(root, path, 0, winreg.KEY_WRITE) as key:
@@ -86,10 +110,18 @@ def register_pdf_handler(settings=None):
     except Exception:
         return False
 
-    # نبلّغ الويندوز بالتغيير حتى يتحدّث «فتح باستخدام» فوراً
+    # نبلّغ الويندوز بالتغيير حتى يتحدّث «فتح باستخدام» وأيقونة الملفات فوراً
     try:
         import ctypes
         ctypes.windll.shell32.SHChangeNotify(0x08000000, 0x0000, None, None)
+    except Exception:
+        pass
+    # إعادة بناء كاش أيقونات المستكشف حتى تظهر الأيقونة الجديدة بلا انتظار
+    try:
+        import subprocess
+        subprocess.run(['ie4uinit.exe', '-show'], timeout=10,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                       creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
     except Exception:
         pass
 

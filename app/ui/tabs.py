@@ -4,10 +4,10 @@
 الترتيب من اليمين لليسار مثل باقي الواجهة: أول ملف على اليمين وأحدث ملف
 يضاف على اليسار. الشكل من نفس هوية البرنامج: تبويب هادي، والنشط عنابي.
 """
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QWidget
 
-from .. import theme
+from .. import icons, theme
 
 
 class TabChip(QFrame):
@@ -24,21 +24,24 @@ class TabChip(QFrame):
         self.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
         self.setFixedHeight(34)
         row = QHBoxLayout(self)
-        row.setContentsMargins(6, 2, 12, 2)
-        row.setSpacing(6)
-
-        self.close_button = QPushButton('×')
-        self.close_button.setObjectName('TabClose')
-        self.close_button.setFixedSize(20, 20)
-        self.close_button.setCursor(Qt.PointingHandCursor)
-        self.close_button.setToolTip('سكّر الملف')
-        self.close_button.clicked.connect(lambda: self.closed.emit(self.index))
-        row.addWidget(self.close_button)
+        row.setContentsMargins(6, 2, 10, 2)
+        row.setSpacing(4)
 
         self.label = QLabel(title)
         self.label.setObjectName('TabName')
         self.label.setMaximumWidth(220)
         row.addWidget(self.label)
+
+        # زر الإغلاق: دائرة ٢٢ بكسل، × مرسومة، تبان دائماً وتستجيب للمرور
+        self.close_button = QPushButton()
+        self.close_button.setObjectName('TabClose')
+        self.close_button.setFixedSize(22, 22)
+        self.close_button.setIconSize(QSize(11, 11))
+        self.close_button.setCursor(Qt.PointingHandCursor)
+        self.close_button.setToolTip('سكّر الملف')
+        self.close_button.setFocusPolicy(Qt.NoFocus)
+        self.close_button.clicked.connect(lambda: self.closed.emit(self.index))
+        row.addWidget(self.close_button)
 
         self.set_active(False)
 
@@ -54,16 +57,20 @@ class TabChip(QFrame):
                 f' border: 1px solid {theme.ACCENT_HOT}; border-radius: 10px; }}'
                 f'QLabel#TabName {{ color: #FFF3E6; font-size: 12px; font-weight: bold; }}'
                 f'QPushButton#TabClose {{ background: transparent; border: none;'
-                f' color: rgba(255,243,230,0.75); font-size: 14px; }}'
-                f'QPushButton#TabClose:hover {{ color: #FFFFFF; }}')
+                f' border-radius: 11px; }}'
+                f'QPushButton#TabClose:hover {{ background: rgba(255,255,255,0.20); }}'
+                f'QPushButton#TabClose:pressed {{ background: rgba(0,0,0,0.20); }}')
+            self.close_button.setIcon(icons.icon('close', 11, '#FFF3E6'))
         else:
             self.setStyleSheet(
                 f'QFrame#DocTab {{ background: {theme.PANEL_2};'
                 f' border: 1px solid {theme.EDGE_SOFT}; border-radius: 10px; }}'
                 f'QLabel#TabName {{ color: {theme.MUTED}; font-size: 12px; }}'
                 f'QPushButton#TabClose {{ background: transparent; border: none;'
-                f' color: {theme.DIM}; font-size: 14px; }}'
-                f'QPushButton#TabClose:hover {{ color: {theme.TEXT}; }}')
+                f' border-radius: 11px; }}'
+                f'QPushButton#TabClose:hover {{ background: rgba(255,255,255,0.10); }}'
+                f'QPushButton#TabClose:pressed {{ background: rgba(0,0,0,0.25); }}')
+            self.close_button.setIcon(icons.icon('close', 11, theme.MUTED))
 
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
