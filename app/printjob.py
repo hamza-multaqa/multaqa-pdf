@@ -258,12 +258,41 @@ def estimate(pages, pages_per_sheet=2, copies=1, rate=40, duplex=True, booklet=F
 
 
 # --------------------------------------------------------------- الرسم على الورق
-def _page_image(document, index, cell_w, cell_h, auto_rotate=True, max_scale=4.0):
-    """يرسم صفحة بمقاس الخانة (بكسل)، مع تدوير تلقائي إذا كان الاتجاه معاكساً."""
+SCALE_OPTIONS = [
+    ('default', 'افتراضي'),
+    ('printable', 'ملاءمة منطقة الطباعة'),
+    ('paper', 'ملاءمة الورقة'),
+    ('custom', 'مخصص'),
+]
+
+
+def _page_image(document, index, cell_w, cell_h, auto_rotate=True, max_scale=8.0,
+                scale_mode='default', scale_percent=100, natural_scale=None):
+    """يرسم صفحة بحجمها المطلوب (بكسل)، مع تدوير تلقائي إذا كان الاتجاه معاكساً.
+
+    natural_scale = كم بكسل بالنقطة الوحدة إذا طبعت الصفحة بحجمها الطبيعي
+    (كثافة الطباعة ÷ 72). بدونها يُحسب القياس على خانة الرسم نفسها.
+    """
     width_pt, height_pt = document.size(index)
     rotate = auto_rotate and ((width_pt > height_pt) != (cell_w > cell_h))
     target_w, target_h = (height_pt, width_pt) if rotate else (width_pt, height_pt)
-    scale = min(cell_w / max(1.0, target_w), cell_h / max(1.0, target_h))
+    fit = min(cell_w / max(1.0, target_w), cell_h / max(1.0, target_h))
+    natural = fit if not natural_scale else float(natural_scale)
+    if scale_mode == 'paper':
+        # ملاءمة الورقة: تكبّر الصفحة لتملأ الورقة كاملة (وقد ينقص طرفها)
+        scale = max(cell_w / max(1.0, target_w), cell_h / max(1.0, target_h))
+    elif scale_mode == 'printable':
+        # ملاءمة منطقة الطباعة: تتكبّر أو تتقلّص لتملأ المنطقة القابلة للطباعة
+        scale = fit
+    elif scale_mode == 'custom':
+        try:
+            factor = max(10, min(400, int(scale_percent))) / 100.0
+        except (TypeError, ValueError):
+            factor = 1.0
+        scale = natural * factor
+    else:
+        # افتراضي: الحجم الطبيعي إذا يسع الورقة، وإذا كان أكبر يتقلّص لينسع
+        scale = min(fit, natural)
     scale = max(0.2, min(max_scale, scale))
     try:
         image = document.render(index, scale=scale)
@@ -307,7 +336,8 @@ def sheet_cells(document, side, rect, gap=8.0):
             for i in range(cells)]
 
 
-def compose_side(painter, document, side, rect, auto_rotate=True, gap=8.0, frame=False):
+def compose_side(painter, document, side, rect, auto_rotate=True, gap=8.0, frame=False,
+                 scale_mode='default', scale_percent=100, natural_scale=None):
     """يرسم وجه واحد: الصفحات موزعة على خانات متساوية داخل rect (بالبكسل)."""
     cells = len(side)
     if not cells:
@@ -316,16 +346,21 @@ def compose_side(painter, document, side, rect, auto_rotate=True, gap=8.0, frame
     for box, index in zip(boxes, side):
         if index is None:
             continue
-        image = _page_image(document, index, box.width(), box.height(), auto_rotate)
-        target = QSizeF(image.width(), image.height())
-        target.scale(QSizeF(box.width(), box.height()), Qt.KeepAspectRatio)
-        left = box.x() + (box.width() - target.width()) / 2
-        top = box.y() + (box.height() - target.height()) / 2
-        place = QRectF(left, top, target.width(), target.height())
+        image = _page_image(document, index, box.width(), box.height(), auto_rotate,
+                            scale_mode=scale_mode, scale_percent=scale_percent,
+                            natural_scale=natural_scale)
+        # الحجم المرسوم = حجم الصورة نفسها (القياس صار داخل _page_image)،
+        # وتنقص الأطراف الزايدة بدل ما ترجع تتلاءم مع الخانة.
+        left = box.x() + (box.width() - image.width()) / 2
+        top = box.y() + (box.height() - image.height()) / 2
+        place = QRectF(left, top, image.width(), image.height())
+        painter.save()
+        painter.setClipRect(box)
         painter.drawImage(place, image)
         if frame:
             painter.setPen(QColor(0, 0, 0, 60))
             painter.drawRect(place)
+        painter.restore()
 
 
 def sheet_aspect(paper='A4', landscape=False):
@@ -340,7 +375,8 @@ def sheet_aspect(paper='A4', landscape=False):
     return (height_pt / width_pt) if landscape else (width_pt / height_pt)
 
 
-def preview_sheet(document, side, width=320, auto_rotate=True, gap=8.0, aspect=None):
+def preview_sheet(document, side, width=320, auto_rotate=True, gap=8.0, aspect=None,
+                  scale_mode='default', scale_percent=100, paper=None):
     """صورة معاينة للوجه الأول قبل الطباعة، بنفس شكل الورقة المختارة."""
     if not side:
         return QImage()
@@ -358,9 +394,19 @@ def preview_sheet(document, side, width=320, auto_rotate=True, gap=8.0, aspect=N
     image.fill(0xFFFFFFFF)
     painter = QPainter(image)
     painter.setRenderHint(QPainter.SmoothPixmapTransform, True)
+    # كثافة المعاينة: كم بكسل بالمعاينة مقابل النقطة على الورق الحقيقية
+    try:
+        sheet_pt = float(page_size_for(paper).size(QPageSize.Point).width()) if paper else 595.0
+    except Exception:
+        sheet_pt = 595.0
+    if sheet_pt <= 0:
+        sheet_pt = 595.0
+    natural_scale = sheet_w / sheet_pt
     try:
         compose_side(painter, document, side, QRectF(0, 0, sheet_w, sheet_h),
-                     auto_rotate=auto_rotate, gap=gap, frame=True)
+                     auto_rotate=auto_rotate, gap=gap, frame=True,
+                     scale_mode=scale_mode, scale_percent=scale_percent,
+                     natural_scale=natural_scale)
     finally:
         painter.end()
     return image
@@ -444,11 +490,15 @@ def page_size_for(name):
 class _SideImages:
     """الصور تُحضّر عند الطلب: صفحة واحدة بالذاكرة بدل 96 صورة A4 مرة وحدة."""
 
-    def __init__(self, document, sides, area, auto_rotate):
+    def __init__(self, document, sides, area, auto_rotate, scale_mode='default',
+                 scale_percent=100, dpi=PRINT_DPI):
         self.document = document
         self.sides = sides
         self.area = area
         self.auto_rotate = auto_rotate
+        self.scale_mode = scale_mode
+        self.scale_percent = scale_percent
+        self.natural_scale = float(dpi) / 72.0
 
     def __len__(self):
         return len(self.sides)
@@ -461,7 +511,9 @@ class _SideImages:
         try:
             compose_side(painter, self.document, self.sides[index],
                          QRectF(0, 0, self.area.width(), self.area.height()),
-                         self.auto_rotate)
+                         self.auto_rotate, scale_mode=self.scale_mode,
+                         scale_percent=self.scale_percent,
+                         natural_scale=self.natural_scale)
         finally:
             painter.end()
         return image
@@ -486,7 +538,8 @@ class PrintWorker(QThread):
     finished_ok = Signal(bool)
 
     def __init__(self, document, sides, printer_name, paper, landscape, duplex, copies,
-                 auto_rotate=True, parent=None):
+                 auto_rotate=True, parent=None, scale_mode='default', scale_percent=100,
+                 dpi=PRINT_DPI):
         super().__init__(parent)
         self.document = document
         self.sides = sides
@@ -496,6 +549,9 @@ class PrintWorker(QThread):
         self.duplex = duplex
         self.copies = copies
         self.auto_rotate = auto_rotate
+        self.scale_mode = scale_mode
+        self.scale_percent = scale_percent
+        self.dpi = int(dpi or PRINT_DPI)
         self.cancelled = False
         self._progress = None
 
@@ -511,8 +567,9 @@ class PrintWorker(QThread):
             if not printer.isValid():
                 self.failed.emit('الطابعة مو جاهزة — تأكد إنها موصولة ومختارة.')
                 return
-            area = side_area(printer)
-            pages = _SideImages(self.document, self.sides, area, self.auto_rotate)
+            area = side_area(printer, self.dpi)
+            pages = _SideImages(self.document, self.sides, area, self.auto_rotate,
+                                self.scale_mode, self.scale_percent, dpi=self.dpi)
             progress = _Progress(self)
             self._progress = progress
             if self.cancelled:
@@ -535,7 +592,8 @@ def export_sides_to_pdf(document, sides, target, paper='A4', landscape=True, aut
         for position, side in enumerate(sides):
             if position:
                 writer.newPage()
-            compose_side(painter, document, side, QRectF(rect), auto_rotate)
+            compose_side(painter, document, side, QRectF(rect), auto_rotate,
+                         natural_scale=writer.resolution() / 72.0)
     finally:
         painter.end()
     return target

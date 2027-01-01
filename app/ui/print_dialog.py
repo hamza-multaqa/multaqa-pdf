@@ -4,14 +4,14 @@
 الشاشة من التصميم المعتمد: الخيارات على اليمين والملخص على اليسار.
 """
 from PySide6.QtCore import QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QPixmap
+from PySide6.QtGui import QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFrame, QGridLayout, QHBoxLayout,
                                QLabel, QLineEdit, QMenu, QMessageBox, QProgressDialog,
                                QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
 
 from .. import icons, printjob, theme
 from ..printjob import Cost, RangeError
-from .widgets import Divider, Segmented, label
+from .widgets import Combo, Divider, Segmented, label
 
 SIDES_OPTIONS = [
     ('duplex_long', 'وجهين — قلب طويل'),
@@ -141,22 +141,6 @@ class PrintDialog(QDialog):
         card_row.addWidget(self.refresh_printers_button)
         box.addWidget(self.printer_card)
 
-        # ٢) مقاس الورق
-        box.addWidget(self._field('مقاس الورق'))
-        self.paper_sizes = []
-        self.paper = Segmented([('A4', 'A4')], 'A4')
-        self.paper.set_compact()
-        self.paper.changed.connect(lambda key: self._refresh())
-        box.addWidget(self.paper)
-
-        # ٣) الوجهان
-        box.addWidget(self._field('الطباعة على الوجوه'))
-        self.sides = Segmented(SIDES_OPTIONS, 'duplex_long')
-        self.sides.set_compact()
-        self.sides.setMinimumHeight(40)
-        self.sides.changed.connect(self._refresh)
-        box.addWidget(self.sides)
-
         # ٤) نطاق الصفحات
         box.addWidget(self._field('نطاق الصفحات'))
         self.range_mode = Segmented(RANGE_OPTIONS, 'all')
@@ -261,7 +245,88 @@ class PrintDialog(QDialog):
             services_row.addWidget(empty, 1)
         box.addLayout(services_row)
 
-        # ٧) خيارات متقدمة: مطوية، وتتذكر حالتها
+        # ٧) إعدادات أكثر: الورق والصفحات والجودة والقياس والوجهين ونافذة النظام
+        self.more_toggle = QPushButton()
+        self.more_toggle.setObjectName('Ghost')
+        self.more_toggle.setCheckable(True)
+        self.more_toggle.setChecked(True)
+        self.more_toggle.setMinimumHeight(36)
+        more_row = QHBoxLayout(self.more_toggle)
+        more_row.setContentsMargins(16, 0, 16, 0)
+        more_row.setSpacing(8)
+        self.more_chevron = QLabel()
+        self.more_chevron.setPixmap(icons.pixmap('prev', 14, theme.MUTED))
+        more_row.addWidget(self.more_chevron)
+        more_row.addStretch(1)
+        more_row.addWidget(label('إعدادات أكثر', 'Body'))
+        self.more_toggle.toggled.connect(self._toggle_more)
+        box.addWidget(self.more_toggle)
+
+        self.more = QFrame()
+        self.more.setObjectName('Inset')
+        more_box = QVBoxLayout(self.more)
+        more_box.setContentsMargins(14, 10, 14, 10)
+        more_box.setSpacing(6)
+
+        self.paper_sizes = []
+        self.paper = Combo([('A4', 'A4')], 'A4')
+        self.sides = Combo(SIDES_OPTIONS, 'duplex_long')
+        self.quality = Combo(QUALITY_OPTIONS, '300')
+        self.per_sheet = Combo([('1', 'صفحة واحدة'), ('2', 'صفحتان')], '2')
+        self.scale = Combo(printjob.SCALE_OPTIONS, 'default')
+        self.scale_percent = QSpinBox()
+        self.scale_percent.setRange(10, 400)
+        self.scale_percent.setSuffix(' ٪')
+        self.scale_percent.setValue(100)
+        self.scale_percent.setMinimumHeight(36)
+        self.scale_percent.setFixedWidth(210)
+        self.scale_percent.setEnabled(False)
+        for widget in (self.paper, self.sides, self.quality, self.per_sheet, self.scale):
+            widget.setMinimumWidth(210)
+            widget.changed.connect(self._refresh)
+        self.scale.changed.connect(self._scale_changed)
+        self.scale_percent.valueChanged.connect(self._refresh)
+
+        more_grid = QGridLayout()
+        more_grid.setHorizontalSpacing(theme.SPACE_MD)
+        more_grid.setVerticalSpacing(6)
+        rows = [('مقاس الورق', self.paper),
+                ('صفحات بالورقة', self.per_sheet),
+                ('الجودة', self.quality),
+                ('القياس', self.scale),
+                ('نسبة القياس', self.scale_percent),
+                ('على الوجهين', self.sides)]
+        for position, (title, widget) in enumerate(rows):
+            field = self._field(title)
+            field.setAlignment(Qt.AlignRight | Qt.AlignAbsolute)
+            widget.setMaximumWidth(240)
+            more_grid.addWidget(field, position, 0)
+            more_grid.addWidget(widget, position, 1)
+        more_grid.setColumnStretch(0, 1)
+        more_grid.setColumnStretch(1, 0)
+        more_box.addLayout(more_grid)
+        self.scale_label = more_grid.itemAtPosition(4, 0).widget()
+        self.scale_percent.setVisible(False)
+        self.scale_label.setVisible(False)
+
+        self.system_button = QPushButton('طباعة بنافذة النظام')
+        self.system_button.setObjectName('Outline')
+        self.system_button.setMinimumHeight(38)
+        self.system_button.setIcon(icons.icon('print', 16, theme.ICON))
+        self.system_button.setToolTip('Ctrl + Shift + P')
+        self.system_button.clicked.connect(self._print_system)
+        # الاختصار نفسه اللي مكتوب جنب الزر
+        self.system_shortcut = QShortcut(QKeySequence('Ctrl+Shift+P'), self)
+        self.system_shortcut.activated.connect(self._print_system)
+        system_row = QHBoxLayout()
+        system_row.setSpacing(theme.SPACE_SM)
+        system_row.addWidget(self.system_button)
+        system_row.addWidget(label('Ctrl + Shift + P', 'Meta'))
+        system_row.addStretch(1)
+        more_box.addLayout(system_row)
+        box.addWidget(self.more)
+
+        # ٨) خيارات متقدمة: مطوية، وتتذكر حالتها
         self.advanced_toggle = QPushButton()
         self.advanced_toggle.setObjectName('Ghost')
         self.advanced_toggle.setCheckable(True)
@@ -287,18 +352,13 @@ class PrintDialog(QDialog):
         price_grid.setHorizontalSpacing(theme.SPACE_MD)
         price_grid.setVerticalSpacing(6)
         price_grid.addWidget(self._field('سعر الورقة'), 0, 0)
-        price_grid.addWidget(self._field('جودة الطباعة'), 0, 1)
         self.rate = QSpinBox()
         self.rate.setRange(0, 100000)
         self.rate.setSingleStep(5)
         self.rate.setSuffix(' د.ع')
         self.rate.setMinimumHeight(38)
         price_grid.addWidget(self.rate, 1, 0)
-        self.quality = Segmented(QUALITY_OPTIONS, '300')
-        self.quality.setMinimumHeight(38)
-        price_grid.addWidget(self.quality, 1, 1)
         price_grid.setColumnStretch(0, 1)
-        price_grid.setColumnStretch(1, 2)
         advanced_box.addLayout(price_grid)
 
         row2 = QGridLayout()
@@ -316,13 +376,11 @@ class PrintDialog(QDialog):
 
         options_row = QHBoxLayout()
         options_row.setSpacing(theme.SPACE_LG)
-        self.per_sheet = QCheckBox('صفحتان بالورقة')
-        self.per_sheet.setChecked(True)
         self.booklet = QCheckBox('كتيّب (A5 على A4، خياطة وسطية)')
         self.auto_rotate = QCheckBox('تدوير الصفحات تلقائياً')
         self.auto_rotate.setChecked(True)
         self.reverse = QCheckBox('ترتيب معكوس')
-        for widget in (self.per_sheet, self.booklet, self.auto_rotate, self.reverse):
+        for widget in (self.booklet, self.auto_rotate, self.reverse):
             options_row.addWidget(widget)
         options_row.addStretch(1)
         advanced_box.addLayout(options_row)
@@ -346,9 +404,63 @@ class PrintDialog(QDialog):
             self.range_mode.set_value('custom')
         self._refresh()
 
+    def _toggle_more(self, opened):
+        self.more.setVisible(bool(opened))
+        self.more_chevron.setPixmap(icons.pixmap('prev' if opened else 'next', 14, theme.MUTED))
+
+    def _scale_changed(self, value):
+        custom = value == 'custom'
+        self.scale_percent.setVisible(custom)
+        self.scale_label.setVisible(custom)
+        self.scale_percent.setEnabled(custom)
+        self._refresh()
+
+    def _scale_mode(self):
+        return self.scale.value() or 'default'
+
+    def _scale_value(self):
+        return int(self.scale_percent.value() or 100)
+
+    def _quality_dpi(self):
+        """كثافة رسم الوجه المختارة بالجودة (200/300/400 نقطة بالإنش)."""
+        try:
+            return max(72, min(600, int(self.quality.value() or 300)))
+        except (TypeError, ValueError):
+            return 300
+
+    def _print_system(self):
+        """طباعة بنافذة النظام: نختار الطابعة وإعداداتها من نافذة ويندوز نفسها."""
+        if not self._sides:
+            QMessageBox.warning(self, 'طباعة', 'النطاق ما فيه صفحات.')
+            return
+        if not self._printer:
+            QMessageBox.warning(self, 'طباعة', 'ما لكيت طابعة مثبتة — وصل طابعة وشغّلها.')
+            return
+        from PySide6.QtPrintSupport import QPrintDialog
+        from .. import printing
+        printer = printing.make_printer(self.document.path, self._printer, self._paper_name(),
+                                        self.orientation.value() == 'landscape',
+                                        self.sides.value() or 'single', self.copies.value())
+        dialog = QPrintDialog(printer, self)
+        dialog.setWindowTitle('طباعة — نافذة النظام')
+        if dialog.exec() != QDialog.Accepted:
+            return
+        try:
+            area = printjob.side_area(printer, self._quality_dpi())
+            pages = printjob._SideImages(self.document, list(self._sides), area,
+                                         self.auto_rotate.isChecked(),
+                                         self._scale_mode(), self._scale_value(),
+                                         dpi=self._quality_dpi())
+            sent = printing.send_pages(printer, pages)
+        except Exception as error:
+            QMessageBox.critical(self, 'الطباعة ما كمّلت', f'خطأ بالطباعة: {error}')
+            return
+        if sent:
+            self._finish_ok()
+
     def _toggle_advanced(self, opened):
         self.advanced.setVisible(bool(opened))
-        self.advanced_chevron.setPixmap(icons.pixmap('next' if opened else 'prev', 14, theme.MUTED))
+        self.advanced_chevron.setPixmap(icons.pixmap('prev' if opened else 'next', 14, theme.MUTED))
         try:
             self.settings.set('advanced_open', bool(opened))
         except Exception:
@@ -477,11 +589,18 @@ class PrintDialog(QDialog):
         self.rate.setValue(int(self.settings.get('price_per_sheet') or 40))
         self.copies.setValue(1)
         per = int(self.settings.get('pages_per_sheet') or 2)
-        self.per_sheet.setChecked(per != 1)
+        self.per_sheet.set_value('2' if per != 1 else '1')
         sides = self.settings.get('sides') or 'duplex_long'
         self.sides.set_value(sides)
         quality = str(int(self.settings.get('quality_dpi') or 300))
         self.quality.set_value(quality)
+        # القياس يتذكر آخر اختيار — والعرض ما يطلق الإشارة، فنضبط الصف يدوياً
+        self.scale.set_value(self.settings.get('scale_mode') or 'default')
+        try:
+            self.scale_percent.setValue(int(self.settings.get('scale_percent') or 100))
+        except (TypeError, ValueError):
+            self.scale_percent.setValue(100)
+        self._scale_changed(self.scale.value())
 
         raw = self.settings.get('advanced_open')
         opened = True if raw is None else bool(raw)
@@ -492,30 +611,20 @@ class PrintDialog(QDialog):
 
         self.orientation.changed.connect(self._refresh)
         self.reverse.toggled.connect(self._refresh)
-        self.per_sheet.toggled.connect(self._refresh)
         self.quality.changed.connect(self._refresh)
         self.booklet.toggled.connect(self._refresh)
         self.auto_rotate.toggled.connect(self._refresh)
         self.rate.valueChanged.connect(self._refresh)
 
     def _rebuild_paper(self, printer_name):
+        """مقاسات الورق من الطابعة نفسها — كل المقاسات اللي تدعمها، بلا حصر بأربعة."""
         sizes = printjob.paper_sizes_for(printer_name) if printer_name else printjob.PAPER_CHOICES
-        sizes = list(sizes or printjob.PAPER_CHOICES)[:4]
+        sizes = list(dict.fromkeys(sizes or printjob.PAPER_CHOICES))
         current = self.settings.get('paper') or 'A4'
         if current not in sizes:
             current = 'A4' if 'A4' in sizes else sizes[0]
         self.paper_sizes = sizes
-        new = Segmented([(name, name) for name in sizes], current)
-        new.set_compact()
-        new.setMinimumHeight(40)
-        new.changed.connect(lambda key: self._refresh())
-        layout = self.paper.parentWidget().layout() if self.paper.parentWidget() else None
-        if layout is not None:
-            layout.replaceWidget(self.paper, new)
-        old = self.paper
-        old.setParent(None)
-        old.deleteLater()
-        self.paper = new
+        self.paper.set_options([(name, name) for name in sizes], current)
 
     def _update_printer_card(self):
         if self._printer:
@@ -594,7 +703,7 @@ class PrintDialog(QDialog):
 
     def _refresh(self):
         pages = self._selected_pages()
-        per = 2 if self.per_sheet.isChecked() else 1
+        per = 2 if (self.per_sheet.value() or '2') == '2' else 1
         booklet = self.booklet.isChecked()
         sides_key = self.sides.value() or 'single'
         duplex = sides_key != 'single'
@@ -653,7 +762,9 @@ class PrintDialog(QDialog):
                     self.document, side, width=170,
                     auto_rotate=self.auto_rotate.isChecked(),
                     aspect=printjob.sheet_aspect(self._paper_name(),
-                                                 self.orientation.value() == 'landscape'))
+                                                 self.orientation.value() == 'landscape'),
+                    scale_mode=self._scale_mode(), scale_percent=self._scale_value(),
+                    paper=self._paper_name())
             except Exception:
                 holder.clear()
                 continue
@@ -674,9 +785,11 @@ class PrintDialog(QDialog):
         manual = self.sides.value() == 'manual'
         self.settings.set('price_per_sheet', self.rate.value())
         self.settings.set('paper', self._paper_name())
-        self.settings.set('pages_per_sheet', 2 if self.per_sheet.isChecked() else 1)
+        self.settings.set('pages_per_sheet', 2 if (self.per_sheet.value() or '2') == '2' else 1)
         self.settings.set('sides', self.sides.value() or 'single')
         self.settings.set('quality_dpi', int(self.quality.value() or 300))
+        self.settings.set('scale_mode', self._scale_mode())
+        self.settings.set('scale_percent', self._scale_value())
         if self._printer:
             self.settings.set('printer', self._printer)
 
@@ -710,7 +823,9 @@ class PrintDialog(QDialog):
             self._printer,
             self._paper_name(), self.orientation.value() == 'landscape',
             self.sides.value() or 'single', self.copies.value(),
-            auto_rotate=self.auto_rotate.isChecked())
+            auto_rotate=self.auto_rotate.isChecked(),
+            scale_mode=self._scale_mode(), scale_percent=self._scale_value(),
+            dpi=self._quality_dpi())
         self.worker = worker
 
         def on_progress(done_count, count):

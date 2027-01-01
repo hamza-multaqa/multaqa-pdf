@@ -100,9 +100,20 @@ def apply_prefs(font_family=None, font_scale=None, icon_colour=None):
         ICON = str(icon_colour)
 
 
+def _arrow_path():
+    """مسار سهم القوائم المنسدلة (يُرسم مرة وحدة داخل assets)."""
+    try:
+        from .paths import assets_dir
+        path = assets_dir() / 'chevron-down.png'
+        return path.as_posix() if path.is_file() else ''
+    except Exception:
+        return ''
+
+
 def sheet(scale=None):
     """ورقة الأنماط كلها. scale يكبر الخطوط معه إذا احتاج شاشة أكبر."""
     scale = FONT_SCALE if scale is None else scale
+    ARROW = _arrow_path()
 
     def px(size):
         return int(round(size * scale))
@@ -267,6 +278,15 @@ def sheet(scale=None):
     QLineEdit#EditText {{ background: {INSET}; border: 1px solid {ACCENT_HOT};
                           border-radius: {RADIUS_INSET}px; padding: 10px 14px; font-size: {px(15)}px; }}
     QComboBox::drop-down {{ border: none; width: 22px; }}
+    QComboBox#Combo {{
+        background: #2C1D21; border: 1px solid {EDGE}; border-radius: {RADIUS_CONTROL}px;
+        padding: 6px 12px; color: {TEXT}; font-size: {px(12)}px; min-height: {px(22)}px;
+    }}
+    QComboBox#Combo:hover {{ border-color: {ACCENT_HOT}; }}
+    QComboBox#Combo::down-arrow {{
+        image: url({ARROW}); width: 10px; height: 6px; margin-right: 10px;
+    }}
+
     QComboBox QAbstractItemView {{
         background: {PANEL_2}; border: 1px solid {EDGE}; selection-background-color: {ACCENT};
         outline: none; padding: 4px;

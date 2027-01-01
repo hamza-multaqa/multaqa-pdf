@@ -2,8 +2,8 @@
 """عناصر صغيرة مشتركة: أزرار أيقونات، شرائح، اختيار مقسّم، وشريط عنوان بلا إطار."""
 from PySide6.QtCore import QPoint, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPixmap
-from PySide6.QtWidgets import (QButtonGroup, QFrame, QHBoxLayout, QLabel, QPushButton,
-                               QSizePolicy, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QButtonGroup, QComboBox, QFrame, QHBoxLayout, QLabel,
+                               QPushButton, QSizePolicy, QVBoxLayout, QWidget)
 
 from .. import icons, theme
 
@@ -110,6 +110,48 @@ class Segmented(QWidget):
     def set_value(self, key):
         if key in self.buttons:
             self.buttons[key].setChecked(True)
+
+
+class Combo(QComboBox):
+    """قائمة منسدلة بهوية البرنامج، بنفس واجهة Segmented (value/set_value/changed)."""
+
+    changed = Signal(str)
+
+    def __init__(self, options, current=None, parent=None):
+        super().__init__(parent)
+        self.setObjectName('Combo')
+        self.setMinimumHeight(36)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setLayoutDirection(Qt.RightToLeft)
+        self.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.setMinimumContentsLength(12)
+        for key, text in options:
+            self.addItem(text, key)
+        if current is not None:
+            self.set_value(current)
+        self.currentIndexChanged.connect(
+            lambda _index: self.changed.emit(self.value()))
+
+    def value(self):
+        return self.currentData()
+
+    def set_value(self, key):
+        for index in range(self.count()):
+            if self.itemData(index) == key:
+                self.blockSignals(True)
+                self.setCurrentIndex(index)
+                self.blockSignals(False)
+                return
+
+    def set_options(self, options, current=None):
+        """يعيد بناء العناصر (مقاسات الورق تتغيّر حسب الطابعة)."""
+        keep = current if current is not None else self.value()
+        self.blockSignals(True)
+        self.clear()
+        for key, text in options:
+            self.addItem(text, key)
+        self.blockSignals(False)
+        self.set_value(keep)
 
 
 class Divider(QFrame):

@@ -12,6 +12,8 @@ DEFAULTS = {
     'pages_per_sheet': 2,
     'sides': 'duplex_long',     # single | duplex_long | duplex_short | manual
     'quality_dpi': 300,
+    'scale_mode': 'default',
+    'scale_percent': 100,
     'printer': '',
     'recent': [],               # آخر الملفات المفتوحة، الأحدث أولاً
     'last_dir': '',
