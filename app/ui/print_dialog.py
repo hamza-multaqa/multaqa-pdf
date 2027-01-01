@@ -48,6 +48,15 @@ class PrintDialog(QDialog):
         self.setWindowFlag(Qt.WindowType.Dialog, True)
         self.setMinimumSize(1000, 700)
         self.setStyleSheet(theme.sheet())
+        # قيم القوائم بهذي الشاشة: خط أكبر وأبيض واضح — كانت ١٢ كريمي على الداكن
+        # فكانت صعبة القراية. النطاق هذي الشاشة بس، وباقي الشاشات ما تتغيّر.
+        value_size = int(round(14 * theme.FONT_SCALE))
+        self.setStyleSheet(theme.sheet() + f"""
+        QComboBox#Combo, QComboBox {{ color: #FFFFFF; font-size: {value_size}px; }}
+        QComboBox#Combo QAbstractItemView, QComboBox QAbstractItemView {{
+            color: #FFFFFF; font-size: {value_size}px;
+        }}
+        """)
         self.setLayoutDirection(Qt.RightToLeft)
         self._build()
         self._load_defaults()

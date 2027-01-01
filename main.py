@@ -48,6 +48,22 @@ def main():
         return 0
     if int(qVersion().split('.')[0]) < 6 and hasattr(Qt, 'AA_EnableHighDpiScaling'):
         QApplication.setAttribute(Qt.AA_EnableHighDpiScaling, True)
+    # ويندوز: وعي كامل بالتحجيم (per-monitor v2) قبل ما يشتغل Qt، حتى يرسم
+    # البرنامج بدقة الشاشة الأصلية وما تمدّه مايكروسوفت كصورة (وهذا سبب الضبابية
+    # على تحجيم ١٢٥٪/١٥٠٪). نفس الشي مكتوب بمانيفست البرنامج.
+    try:
+        import ctypes
+        if not ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4)):
+            ctypes.windll.shcore.SetProcessDpiAwareness(2)
+    except Exception:
+        pass
+    # تحجيم الشاشة يبقى بنسبته الحقيقية (125٪/150٪) بلا تدوير ولا مدّ
+    try:
+        from PySide6.QtGui import QGuiApplication
+        QGuiApplication.setHighDpiScaleFactorRoundingPolicy(
+            Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
+    except Exception:
+        pass
     application = QApplication(sys.argv)
     application.setApplicationName(APP_TITLE)
     application.setOrganizationName(APP_NAME)
@@ -58,6 +74,12 @@ def main():
     prefs.apply(settings)
     font = QFont(theme.FONT)
     font.setPointSizeF(11.0 * theme.FONT_SCALE)
+    # خطوط حادة: تلميح كامل (hinting) مع تنعيم، مو خطوط ناعمة/مموّهة
+    try:
+        font.setHintingPreference(QFont.HintingPreference.PreferFullHinting)
+        font.setStyleStrategy(QFont.StyleStrategy.PreferAntialias)
+    except Exception:
+        pass
     application.setFont(font)
     application.setLayoutDirection(Qt.RightToLeft)
     application.setStyleSheet(theme.sheet())

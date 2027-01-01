@@ -276,11 +276,15 @@ def _page_image(document, index, cell_w, cell_h, auto_rotate=True, max_scale=8.0
     width_pt, height_pt = document.size(index)
     rotate = auto_rotate and ((width_pt > height_pt) != (cell_w > cell_h))
     target_w, target_h = (height_pt, width_pt) if rotate else (width_pt, height_pt)
-    fit = min(cell_w / max(1.0, target_w), cell_h / max(1.0, target_h))
+    # هامش بكسل واحد: يمنع فرق التقريب يطلّع صورة أكبر من الخانة بنص بكسل
+    fit = min(max(1.0, cell_w - 1.0) / max(1.0, target_w),
+              max(1.0, cell_h - 1.0) / max(1.0, target_h))
     natural = fit if not natural_scale else float(natural_scale)
+    # قاعدة ثابتة: الصفحة كاملة دايماً داخل الورقة. أي وضع يقصّر القياس على «fit»
+    # حتى ما ينقص طرف من أي جهة — حتى «ملاءمة الورقة» و«المخصص» ما يقصّون.
     if scale_mode == 'paper':
-        # ملاءمة الورقة: تكبّر الصفحة لتملأ الورقة كاملة (وقد ينقص طرفها)
-        scale = max(cell_w / max(1.0, target_w), cell_h / max(1.0, target_h))
+        # ملاءمة الورقة: نكبّر لأكبر حجم تدخل بيه الصفحة كاملة (بلا قص)
+        scale = fit
     elif scale_mode == 'printable':
         # ملاءمة منطقة الطباعة: تتكبّر أو تتقلّص لتملأ المنطقة القابلة للطباعة
         scale = fit
@@ -289,11 +293,13 @@ def _page_image(document, index, cell_w, cell_h, auto_rotate=True, max_scale=8.0
             factor = max(10, min(400, int(scale_percent))) / 100.0
         except (TypeError, ValueError):
             factor = 1.0
-        scale = natural * factor
+        scale = min(fit, natural * factor)
     else:
         # افتراضي: الحجم الطبيعي إذا يسع الورقة، وإذا كان أكبر يتقلّص لينسع
         scale = min(fit, natural)
-    scale = max(0.2, min(max_scale, scale))
+    # بدون حد أدنى عالي: الحد القديم (0.2) كان يكسر الصفحات الكبيرة على خانات
+    # صغيرة (شرائح 16:9 بمعاينة الملخص) فتنقص من الطرفين.
+    scale = max(0.01, min(max_scale, scale))
     try:
         image = document.render(index, scale=scale)
     except Exception:

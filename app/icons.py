@@ -214,10 +214,24 @@ DRAWERS = {
 }
 
 
-def pixmap(name, size=20, color='#F1E1C8', ratio=2.0):
+def _screen_ratio():
+    """نسبة بكسلات الشاشة: نرسم الأيقونة بدقة أعلى من المطلوب حتى تبقى حادة."""
+    try:
+        from PySide6.QtWidgets import QApplication
+        app = QApplication.instance()
+        screen = app.primaryScreen() if app is not None else None
+        if screen is not None:
+            return max(2.0, float(screen.devicePixelRatio()))
+    except Exception:
+        pass
+    return 2.0
+
+
+def pixmap(name, size=20, color='#F1E1C8', ratio=None):
     drawer = DRAWERS.get(name)
     if drawer is None:
         return QPixmap()
+    ratio = _screen_ratio() if ratio is None else ratio
     box = int(size * ratio)
     canvas = QPixmap(box, box)
     canvas.setDevicePixelRatio(ratio)
@@ -230,5 +244,5 @@ def pixmap(name, size=20, color='#F1E1C8', ratio=2.0):
     return canvas
 
 
-def icon(name, size=20, color='#F1E1C8', ratio=2.0):
+def icon(name, size=20, color='#F1E1C8', ratio=None):
     return QIcon(pixmap(name, size, color, ratio))
