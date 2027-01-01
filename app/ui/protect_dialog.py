@@ -42,7 +42,7 @@ class ProtectDialog(QDialog):
         badge = label('', 'Num')
         badge.setFixedSize(34, 34)
         badge.setAlignment(Qt.AlignCenter)
-        badge.setPixmap(icons.pixmap('shield', 18, theme.GOLD))
+        badge.setPixmap(icons.pixmap('shield', 18, theme.ICON))
         badge.setStyleSheet(f'background: {theme.ACCENT}; border-radius: 11px;')
         row.addWidget(badge)
         titles = QVBoxLayout()

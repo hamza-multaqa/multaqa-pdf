@@ -59,7 +59,7 @@ class StartPage(QWidget):
         brand = QHBoxLayout()
         brand.setSpacing(12)
         mark = QLabel()
-        mark.setPixmap(icons.pixmap('doc', 26, theme.GOLD, ratio=2.0))
+        mark.setPixmap(icons.pixmap('doc', 26, theme.ICON, ratio=2.0))
         mark.setFixedSize(48, 48)
         mark.setAlignment(Qt.AlignCenter)
         mark.setStyleSheet(f'background: {theme.ACCENT}; border-radius: 16px;')

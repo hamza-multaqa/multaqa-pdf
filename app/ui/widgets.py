@@ -14,6 +14,9 @@ class IconButton(QPushButton):
     def __init__(self, name, tooltip='', size=34, icon_size=18, color=theme.TEXT, parent=None):
         super().__init__(parent)
         self.setObjectName('Ghost')
+        self.icon_name = name
+        self.icon_size_px = icon_size
+        self.icon_color = color
         self.setIcon(icons.icon(name, icon_size, color))
         self.setIconSize(QSize(icon_size, icon_size))
         self.setFixedSize(size, size)
@@ -29,7 +32,10 @@ class TextIconButton(QPushButton):
     def __init__(self, name, text, primary=False, icon_size=17, parent=None):
         super().__init__(text, parent)
         self.setObjectName('Primary' if primary else 'Ghost')
-        self.setIcon(icons.icon(name, icon_size, '#FFF3E6' if primary else theme.TEXT))
+        self.icon_name = name
+        self.icon_size_px = icon_size
+        self.icon_color = '#FFF3E6' if primary else theme.TEXT
+        self.setIcon(icons.icon(name, icon_size, self.icon_color))
         self.setIconSize(QSize(icon_size, icon_size))
         self.setCursor(Qt.PointingHandCursor)
         self.setMinimumHeight(44 if primary else 36)

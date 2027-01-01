@@ -6,7 +6,7 @@ from PySide6.QtCore import Qt, qVersion
 from PySide6.QtGui import QFont, QFontDatabase, QIcon
 from PySide6.QtWidgets import QApplication
 
-from app import theme, updater
+from app import prefs, shell, theme, updater
 from app.paths import APP_NAME, APP_TITLE, APP_VERSION, assets_dir
 from app.sales import SalesLog
 from app.settings import Settings
@@ -53,13 +53,19 @@ def main():
     application.setOrganizationName(APP_NAME)
     application.setWindowIcon(app_icon())
     load_fonts()
+    settings = Settings()
+    # شكل البرنامج كما اختاره المستخدم: الخط وحجمه ولون الأيقونات
+    prefs.apply(settings)
     font = QFont(theme.FONT)
-    font.setPointSizeF(11.0)
+    font.setPointSizeF(11.0 * theme.FONT_SCALE)
     application.setFont(font)
     application.setLayoutDirection(Qt.RightToLeft)
     application.setStyleSheet(theme.sheet())
-
-    settings = Settings()
+    # تسجيل البرنامج كمشغّل PDF (مرة واحدة لكل نسخة) حتى يطلع في «فتح باستخدام»
+    try:
+        shell.register_pdf_handler(settings)
+    except Exception:
+        pass
     sales = SalesLog()
     window = MainWindow(settings, sales)
     screen = QApplication.primaryScreen()
@@ -71,6 +77,10 @@ def main():
         window.move(area.x() + (area.width() - width) // 2,
                     area.y() + (area.height() - height) // 2)
     window.show()
+    # ملف جاي من «فتح باستخدام» أو من سطر الأوامر
+    opened = shell.pdf_argument()
+    if opened:
+        window.load_document(opened)
     return application.exec()
 
 

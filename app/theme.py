@@ -38,6 +38,10 @@ FONT = 'Tajawal'
 FONT_DISPLAY = 'Tajawal'
 FONT_NUM = 'Cairo'
 
+# تفضيلات المستخدم (تُقرأ من الإعدادات عند التشغيل): مقياس الخط ولون الأيقونات
+FONT_SCALE = 1.0
+ICON = GOLD            # لون أيقونات الأزرار والأدوات
+
 # مقياس الحجم: 11 تسمية حقل · 12 بيانات · 13 نص · 15 عنوان بطاقة · 17 عنوان قسم
 #            19 عنوان شاشة · 22 سعر · 30 الإجمالي · 36 الرقم الكبير
 RADIUS_PANEL = 18
@@ -79,8 +83,26 @@ def money(value):
         return str(value)
 
 
-def sheet(scale=1.0):
+def apply_prefs(font_family=None, font_scale=None, icon_colour=None):
+    """يغيّر الخط وحجمه ولون الأيقونات — يُنادى عند التشغيل وبعد الحفظ."""
+    global FONT, FONT_DISPLAY, FONT_NUM, FONT_SCALE, ICON
+    if font_family:
+        FONT = font_family
+        FONT_DISPLAY = font_family
+        FONT_NUM = 'Cairo' if font_family != 'Cairo' else font_family
+    if font_scale:
+        try:
+            FONT_SCALE = float(font_scale)
+        except (TypeError, ValueError):
+            FONT_SCALE = 1.0
+    if icon_colour:
+        ICON = str(icon_colour)
+
+
+def sheet(scale=None):
     """ورقة الأنماط كلها. scale يكبر الخطوط معه إذا احتاج شاشة أكبر."""
+    scale = FONT_SCALE if scale is None else scale
+
     def px(size):
         return int(round(size * scale))
 

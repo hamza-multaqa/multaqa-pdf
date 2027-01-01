@@ -240,7 +240,9 @@ def estimate(pages, pages_per_sheet=2, copies=1, rate=40, duplex=True, booklet=F
     divisor = max(per, 2 if both_sides else 1)
     charged = math.ceil(pages / divisor) if pages else 0
     paper_sheets = math.ceil(charged / 2) if both_sides else charged
-    unit_rate = int(colour_rate) if ink == 'colour' else int(rate)
+    # سعر واحد لكل ورقة — الطباعة ملونة دائماً، ما فيه سعر ثاني للحبر
+    ink = 'colour'
+    unit_rate = int(rate)
     sheets_total = charged * copies * unit_rate
     chosen = dict(services or {})
     if spiral:
@@ -276,17 +278,41 @@ def _page_image(document, index, cell_w, cell_h, auto_rotate=True, max_scale=4.0
     return image
 
 
+def sheet_cells(document, side, rect, gap=8.0):
+    """يقسّم الوجه خانات متساوية بالاتجاه اللي يناسب الصفحات.
+
+    صفحة بالعرض على ورقة بالطول (شرائح، عرض تقديمي): الخانات تُصفّ فوق بعضها،
+    فتطلع الصفحة كاملة بعرض الورقة والورقة تبقى بالطول. وصفحة بالطول على ورقة
+    بالطول: الخانات جنب بعضها مثل قبل.
+    """
+    cells = len(side)
+    if cells <= 1:
+        return [QRectF(rect)]
+    first = next((index for index in side if index is not None), None)
+    page_landscape = sheet_landscape = None
+    if first is not None:
+        try:
+            width_pt, height_pt = document.size(first)
+            page_landscape = width_pt > height_pt
+        except Exception:
+            page_landscape = None
+    sheet_landscape = rect.width() > rect.height()
+    if page_landscape is not None and page_landscape != sheet_landscape:
+        # فوق بعضها: كل خانة بعرض الورقة ونص طولها
+        cell_h = (rect.height() - gap * (cells - 1)) / cells
+        return [QRectF(rect.x(), rect.y() + i * (cell_h + gap), rect.width(), cell_h)
+                for i in range(cells)]
+    cell_w = (rect.width() - gap * (cells - 1)) / cells
+    return [QRectF(rect.x() + i * (cell_w + gap), rect.y(), cell_w, rect.height())
+            for i in range(cells)]
+
+
 def compose_side(painter, document, side, rect, auto_rotate=True, gap=8.0, frame=False):
     """يرسم وجه واحد: الصفحات موزعة على خانات متساوية داخل rect (بالبكسل)."""
     cells = len(side)
     if not cells:
         return
-    if cells == 1:
-        boxes = [QRectF(rect)]
-    else:
-        cell_w = (rect.width() - gap * (cells - 1)) / cells
-        boxes = [QRectF(rect.x() + i * (cell_w + gap), rect.y(), cell_w, rect.height())
-                 for i in range(cells)]
+    boxes = sheet_cells(document, side, rect, gap)
     for box, index in zip(boxes, side):
         if index is None:
             continue
@@ -302,8 +328,20 @@ def compose_side(painter, document, side, rect, auto_rotate=True, gap=8.0, frame
             painter.drawRect(place)
 
 
-def preview_sheet(document, side, width=320, auto_rotate=True, gap=8.0):
-    """صورة معاينة للوجه الأول قبل الطباعة."""
+def sheet_aspect(paper='A4', landscape=False):
+    """نسبة عرض الورقة إلى طولها (بالبكسل أو النقاط، النسبة نفسها)."""
+    try:
+        size = page_size_for(paper).size(QPageSize.Point)
+        width_pt, height_pt = float(size.width()), float(size.height())
+    except Exception:
+        width_pt, height_pt = 595.0, 842.0
+    if width_pt <= 0 or height_pt <= 0:
+        width_pt, height_pt = 595.0, 842.0
+    return (height_pt / width_pt) if landscape else (width_pt / height_pt)
+
+
+def preview_sheet(document, side, width=320, auto_rotate=True, gap=8.0, aspect=None):
+    """صورة معاينة للوجه الأول قبل الطباعة، بنفس شكل الورقة المختارة."""
     if not side:
         return QImage()
     first = next((index for index in side if index is not None), None)
@@ -311,8 +349,11 @@ def preview_sheet(document, side, width=320, auto_rotate=True, gap=8.0):
         return QImage()
     width_pt, height_pt = document.size(first)
     cells = len([index for index in side if index is not None]) or 1
-    sheet_w = width * cells
-    sheet_h = int(sheet_w * (height_pt / max(1.0, width_pt)))
+    sheet_w = width
+    if aspect:
+        sheet_h = max(1, int(round(sheet_w / float(aspect))))
+    else:
+        sheet_h = int(sheet_w * (height_pt / max(1.0, width_pt)))
     image = QImage(sheet_w, sheet_h, QImage.Format.Format_ARGB32)
     image.fill(0xFFFFFFFF)
     painter = QPainter(image)

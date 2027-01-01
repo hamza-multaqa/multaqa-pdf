@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QFileDialog, QF
                                QMessageBox, QProgressDialog, QPushButton, QStackedWidget,
                                QVBoxLayout, QWidget)
 
-from .. import icons, ops, printjob, theme, updater
+from .. import icons, ops, prefs, printjob, theme, updater
 from ..doc import PageSpec, PdfDocument, PdfError
 from ..paths import APP_TITLE, APP_VERSION
 from .images_dialog import ImagesDialog
@@ -164,7 +164,11 @@ class MainWindow(QWidget):
         self.header.right.addWidget(mark)
         self.header.right.addSpacing(4)
 
-        # زر المبيعات جنب أزرار النافذة
+        # الإعدادات والمبيعات جنب أزرار النافذة
+        self.settings_button = IconButton('gear', 'الإعدادات', 30, 17, theme.MUTED)
+        self.settings_button.clicked.connect(self.open_settings)
+        self.header.left.addWidget(self.settings_button)
+        self.header.left.addSpacing(2)
         self.sales_button = IconButton('cart', 'المبيعات — سجل الطلبات', 30, 17, theme.MUTED)
         self.sales_button.clicked.connect(self.open_sales)
         self.header.left.addWidget(self.sales_button)
@@ -295,6 +299,7 @@ class MainWindow(QWidget):
                 ('Ctrl+O', lambda: self.open_file('')),
                 ('Ctrl+P', self.open_print),
                 ('Ctrl+M', self.open_sales),
+                ('Ctrl+,', self.open_settings),
                 ('Ctrl+F', self._focus_search),
                 ('F3', self._search_next),
                 ('Ctrl+0', lambda: self.viewer.fit_page()),
@@ -772,9 +777,35 @@ class MainWindow(QWidget):
 
     # ---------------------------------------------------------------- الإعدادات
     def open_settings(self):
-        dialog = SettingsDialog(self.settings, self)
+        dialog = SettingsDialog(self.settings, self, on_open_sales=self.open_sales)
         if dialog.exec() == QDialog.Accepted:
+            self.apply_preferences()
             self.toast.show_message('انحفظت الإعدادات')
+
+    def apply_preferences(self):
+        """يطبّق الخط وحجمه ولون الأيقونات على البرنامج فوراً بعد الحفظ."""
+        prefs.apply(self.settings)
+        application = QApplication.instance()
+        if application is not None:
+            font = QFont(theme.FONT)
+            font.setPointSizeF(11.0 * theme.FONT_SCALE)
+            application.setFont(font)
+            application.setStyleSheet(theme.sheet())
+        try:
+            self.tools.refresh_icons()
+        except Exception:
+            pass
+        # كل زر محفوظ عنده اسم أيقونته يتلوّن من جديد
+        for button in self.findChildren(QPushButton):
+            name = getattr(button, 'icon_name', '')
+            if not name:
+                continue
+            size = getattr(button, 'icon_size_px', 17)
+            colour = getattr(button, 'icon_color', theme.TEXT)
+            if colour == theme.GOLD or getattr(button, 'follows_icon_colour', False):
+                colour = theme.ICON
+            button.setIcon(icons.icon(name, size, colour))
+        self.update()
 
     def edit_mode(self):
         dialog = QDialog(self)

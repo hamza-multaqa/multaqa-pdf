@@ -165,7 +165,7 @@ class TextDialog(QDialog):
         badge = QLabel()
         badge.setFixedSize(44, 44)
         badge.setAlignment(Qt.AlignCenter)
-        badge.setPixmap(icons.pixmap('edit', 22, theme.GOLD))
+        badge.setPixmap(icons.pixmap('edit', 22, theme.ICON))
         badge.setStyleSheet(f'background: {theme.GRAD_BADGE}; border: 1px solid'
                             f' rgba(233,185,73,0.42); border-radius: 14px;')
         row.addWidget(badge)

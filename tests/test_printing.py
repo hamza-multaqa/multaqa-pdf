@@ -173,27 +173,26 @@ class ServicesTest(unittest.TestCase):
 
 
 class InkTest(unittest.TestCase):
-    """نوع الحبر: أسود بسعر الورقة، وملون بسعره الخاص."""
+    """سعر واحد لكل ورقة: الطباعة ملونة دائماً، وما فيه سعر ثاني للحبر."""
 
-    def test_colour_uses_its_own_rate(self):
-        black = printjob.estimate(96, 2, 1, 40, True, False)
-        colour = printjob.estimate(96, 2, 1, 40, True, False, ink='colour', colour_rate=100)
-        self.assertEqual(black.total, 1920)
-        self.assertEqual(colour.total, 4800)
-        self.assertEqual(colour.unit_rate, 100)
-        self.assertEqual(colour.ink, 'colour')
+    def test_colour_and_black_use_the_sheet_price(self):
+        plain = printjob.estimate(96, 2, 1, 40, True, False)
+        tagged = printjob.estimate(96, 2, 1, 40, True, False, ink='colour', colour_rate=100)
+        self.assertEqual(plain.total, 1920)
+        self.assertEqual(tagged.total, 1920)
+        self.assertEqual(tagged.unit_rate, 40)
 
-    def test_colour_rate_is_editable(self):
+    def test_colour_rate_argument_is_ignored(self):
         cost = printjob.estimate(96, 2, 1, 40, True, False, ink='colour', colour_rate=150)
-        self.assertEqual(cost.total, 48 * 150)
+        self.assertEqual(cost.total, 48 * 40)
 
     def test_colour_with_services(self):
         cost = printjob.estimate(96, 2, 1, 40, True, False, ink='colour', colour_rate=100,
                                  services={'spiral': True})
-        self.assertEqual(cost.total, 4800 + 1000)
+        self.assertEqual(cost.total, 1920 + 1000)
 
-    def test_default_is_black(self):
-        self.assertEqual(printjob.estimate(10, 2, 1, 40, True, False).ink, 'black')
+    def test_estimate_is_always_colour(self):
+        self.assertEqual(printjob.estimate(10, 2, 1, 40, True, False).ink, 'colour')
 
 
 class ColourDetectionTest(unittest.TestCase):

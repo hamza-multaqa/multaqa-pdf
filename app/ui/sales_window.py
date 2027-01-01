@@ -117,7 +117,7 @@ class SalesWindow(QDialog):
         tools_row.addStretch(1)
         self.export_button = QPushButton('تصدير CSV')
         self.export_button.setObjectName('Outline')
-        self.export_button.setIcon(icons.icon('save', 16, theme.GOLD))
+        self.export_button.setIcon(icons.icon('save', 16, theme.ICON))
         self.export_button.setIconSize(QSize(16, 16))
         self.export_button.setMinimumHeight(38)
         self.export_button.clicked.connect(self.export_csv)
@@ -151,7 +151,7 @@ class SalesWindow(QDialog):
         badge = QLabel()
         badge.setFixedSize(44, 44)
         badge.setAlignment(Qt.AlignCenter)
-        badge.setPixmap(icons.pixmap('cart', 22, theme.GOLD))
+        badge.setPixmap(icons.pixmap('cart', 22, theme.ICON))
         badge.setStyleSheet(f'background: {theme.GRAD_BADGE}; border: 1px solid'
                             f' rgba(233,185,73,0.42); border-radius: 14px;')
         row.addWidget(badge)

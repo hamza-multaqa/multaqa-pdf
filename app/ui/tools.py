@@ -32,9 +32,11 @@ class ToolTile(QFrame):
 
         badge = QLabel()
         badge.setObjectName('ToolBadge')
+        self.icon_name = icon_name
+        self.badge = badge
         badge.setFixedSize(48, 48)
         badge.setAlignment(Qt.AlignCenter)
-        badge.setPixmap(icons.pixmap(icon_name, 24, theme.GOLD))
+        badge.setPixmap(icons.pixmap(icon_name, 24, theme.ICON))
         box.addWidget(badge, 0, Qt.AlignHCenter)
 
         name = QLabel(title)
@@ -149,6 +151,11 @@ class ToolsPanel(QWidget):
         self.body.setVisible(not shown)
         self.collapse_button.setIcon(icons.icon('prev' if shown else 'next', 14, theme.MUTED))
         self.collapse_button.setToolTip('افتح الأدوات' if shown else 'اطوِ الأدوات')
+
+    def refresh_icons(self):
+        """يعيد رسم أيقونات الأدوات بلون الأيقونات الحالي."""
+        for tile in self.tiles.values():
+            tile.badge.setPixmap(icons.pixmap(tile.icon_name, 24, theme.ICON))
 
     def set_enabled_tools(self, enabled):
         """أدوات تحتاج ملف مفتوح تنطفي لما ما فيه ملف."""
